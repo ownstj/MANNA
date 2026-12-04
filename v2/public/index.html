@@ -1,34 +1,63 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MANNA · Korean Menu Scanner</title>
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
-</head>
-<body>
-  <main>
-    <header><a href="/" aria-label="MANNA home">MANNA</a><span lang="ko">만나</span></header>
-    <section aria-labelledby="title">
-      <h1 id="title">Scan a Korean menu</h1>
-      <p class="intro">Take a photo or upload one to read menu names and prices.</p>
-      <div class="frame" id="frame">
-        <p id="hint">Keep the menu flat and fill the frame.</p>
-        <img id="preview" alt="Your menu photo" hidden>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MANNA · Korean Menu Scanner</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+    <script type="module" src="/mobile.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/" aria-label="MANNA home">MANNA</a><span lang="ko">만나</span>
+      </header>
+      <div id="screen"></div>
+      <div id="scanner" hidden>
+        <section aria-labelledby="title">
+          <div class="filters">
+            <button id="menuMode" aria-pressed="true">메뉴판</button>
+            <button id="foodMode" aria-pressed="false">음식 사진</button>
+          </div>
+          <h1 id="title">메뉴판 스캔</h1>
+          <p class="intro">
+            메뉴판을 찍으면 음식 이름과 가격, 영어 설명을 확인할 수 있어요.
+          </p>
+          <div class="frame" id="frame">
+            <p id="hint">메뉴 이름과 가격이 함께 보이도록 찍어 주세요.</p>
+            <img id="preview" alt="메뉴판 분석 결과 photo" hidden />
+          </div>
+          <div class="controls">
+            <label class="primary"
+              >카메라로 촬영<input
+                type="file"
+                accept="image/*"
+                capture="environment"
+            /></label>
+            <label>갤러리에서 선택<input type="file" accept="image/*" /></label>
+          </div>
+          <div id="lookup" hidden>
+            <label
+              >음식 이름으로 찾기<input
+                id="query"
+                placeholder="예: 김치찌개, tofu"
+            /></label>
+            <div id="matches"></div>
+          </div>
+          <p id="status" role="status"></p>
+        </section>
+        <section id="results" aria-labelledby="result-title" hidden>
+          <h2 id="result-title">메뉴판 분석 결과</h2>
+          <nav id="categories" aria-label="Menu categories"></nav>
+          <ul id="items"></ul>
+          <details id="raw">
+            <summary>인식된 원문</summary>
+            <pre id="transcript"></pre>
+          </details>
+        </section>
       </div>
-      <div class="controls">
-        <label class="primary">Take a photo<input type="file" accept="image/*" capture="environment"></label>
-        <label>Choose a photo<input type="file" accept="image/*"></label>
-      </div>
-      <p id="status" role="status"></p>
-    </section>
-    <section id="results" aria-labelledby="result-title" hidden>
-      <h2 id="result-title">Your menu</h2>
-      <nav id="categories" aria-label="Menu categories"></nav>
-      <ul id="items"></ul>
-      <details id="raw"><summary>Text read from the photo</summary><pre id="transcript"></pre></details>
-    </section>
-  </main>
-</body>
+      <nav id="tabs" aria-label="주 메뉴"></nav>
+    </main>
+  </body>
 </html>

@@ -1,11 +1,73 @@
-const preview = document.querySelector('#preview');
-const status = document.querySelector('#status');
-const results = document.querySelector('#results');
-const items = document.querySelector('#items');
-const categories = document.querySelector('#categories');
-const currency = new Intl.NumberFormat('en-KR', { style: 'currency', currency: 'KRW' });
-const inputs = [...document.querySelectorAll('input[type=file]')];
+const preview = document.querySelector("#preview");
+const status = document.querySelector("#status");
+const results = document.querySelector("#results");
+const items = document.querySelector("#items");
+const categories = document.querySelector("#categories");
+const currency = new Intl.NumberFormat("en-KR", {
+  style: "currency",
+  currency: "KRW",
+});
+const inputs = [...document.querySelectorAll("input[type=file]")];
 let previewUrl;
+let foodMode = false;
+let catalog = [];
+let vision = false;
+function findFoods() {
+  const query = document.querySelector("#query").value.trim().toLowerCase();
+  const matches = document.querySelector("#matches");
+  matches.replaceChildren();
+  for (const dish of catalog.filter((d) =>
+    (d.name + d.english).toLowerCase().includes(query),
+  )) {
+    const button = element("button", dish.name);
+    button.onclick = () =>
+      window.dispatchEvent(new CustomEvent("manna-report", { detail: dish }));
+    matches.append(button);
+  }
+  if (!matches.childElementCount) matches.textContent = "검색 결과가 없어요.";
+}
+document.querySelector("#query").oninput = findFoods;
+async function switchMode(food) {
+  foodMode = food;
+  document
+    .querySelector("#foodMode")
+    .setAttribute("aria-pressed", String(food));
+  document
+    .querySelector("#menuMode")
+    .setAttribute("aria-pressed", String(!food));
+  document.querySelector("#lookup").hidden = !food;
+  results.hidden = true;
+  preview.hidden = true;
+  document.querySelector("#hint").hidden = false;
+  document.querySelector("#title").textContent = food
+    ? "음식 사진 분석"
+    : "메뉴판 스캔";
+  document.querySelector("#hint").textContent = food
+    ? "음식을 가까이에서 촬영해 주세요."
+    : "메뉴 이름과 가격이 함께 보이도록 찍어 주세요.";
+  status.textContent = "";
+  document.querySelector(".intro").textContent = food
+    ? "사진 인식 후보를 확인하거나 이름으로 음식을 찾아보세요."
+    : "메뉴판을 찍으면 음식 이름과 가격, 영어 설명을 확인할 수 있어요.";
+  document.querySelector(".controls").hidden = food;
+  if (!food) return;
+  try {
+    const response = await fetch("/api/foods");
+    const info = await response.json();
+    catalog = info.catalog;
+    vision = info.vision;
+    if (!foodMode) return;
+    document.querySelector(".controls").hidden = !vision;
+    status.textContent = vision
+      ? "선택한 사진을 연결된 AI 서비스로 보내 분석합니다."
+      : "이 서버에서는 음식 이름 검색을 사용할 수 있어요. 사진 인식은 모델 연결 후 열립니다.";
+    findFoods();
+  } catch {
+    status.textContent = "음식 목록을 불러오지 못했어요.";
+  }
+}
+document.querySelector("#foodMode").onclick = () => switchMode(true);
+document.querySelector("#menuMode").onclick = () => switchMode(false);
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -15,15 +77,15 @@ function element(tag, text, className) {
 }
 
 function renderMenu(menu, active = null) {
-  const groups = [...new Set(menu.map(item => item.category))];
+  const groups = [...new Set(menu.map((item) => item.category))];
   categories.replaceChildren();
   if (groups.length > 1) {
     for (const group of [null, ...groups]) {
-      const button = element('button', group ?? 'All');
-      button.setAttribute('aria-pressed', String(active === group));
-      button.addEventListener('click', () => {
+      const button = element("button", group ?? "All");
+      button.setAttribute("aria-pressed", String(active === group));
+      button.addEventListener("click", () => {
         renderMenu(menu, group);
-        categories.querySelector('[aria-pressed=true]')?.focus();
+        categories.querySelector("[aria-pressed=true]")?.focus();
       });
       categories.append(button);
     }
@@ -31,54 +93,77 @@ function renderMenu(menu, active = null) {
   items.replaceChildren();
   for (const dish of menu) {
     if (active && dish.category !== active) continue;
-    const card = element('li', '');
-    const name = element('h3', dish.english || dish.name);
-    if (!dish.english) name.lang = 'ko';
+    const card = element("li", "");
+    const name = element("h3", dish.english || dish.name);
+    if (!dish.english) name.lang = "ko";
     card.append(name);
-    if (dish.price !== null) card.append(element('strong', currency.format(dish.price), 'price'));
+    if (dish.price !== null)
+      card.append(element("strong", currency.format(dish.price), "price"));
     if (dish.english) {
-      const korean = element('p', dish.name, 'original');
-      korean.lang = 'ko';
+      const korean = element("p", dish.name, "original");
+      korean.lang = "ko";
       card.append(korean);
     }
-    if (dish.description) card.append(element('p', dish.description, 'description'));
-    if (dish.heat) card.append(element('span', dish.heat, 'tag'));
+    if (dish.description)
+      card.append(element("p", dish.description, "description"));
+    if (dish.heat) card.append(element("span", dish.heat, "tag"));
+    const report = element("button", "음식 리포트");
+    report.onclick = () =>
+      window.dispatchEvent(new CustomEvent("manna-report", { detail: dish }));
+    card.append(report);
     items.append(card);
   }
 }
 
 for (const input of inputs) {
-  input.addEventListener('change', async () => {
+  input.addEventListener("change", async () => {
     const [photo] = input.files;
-    input.value = '';
+    input.value = "";
     if (!photo) return;
     results.hidden = true;
     if (photo.size > 6 * 1024 * 1024) {
-      status.textContent = 'Choose a photo under 6 MB.';
+      status.textContent = "Choose a photo under 6 MB.";
       return;
     }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(photo);
     preview.src = previewUrl;
     preview.hidden = false;
-    document.querySelector('#hint').hidden = true;
-    inputs.forEach(control => { control.disabled = true; });
-    status.textContent = 'Reading your menu…';
+    document.querySelector("#hint").hidden = true;
+    document
+      .querySelectorAll("#foodMode,#menuMode")
+      .forEach((b) => (b.disabled = true));
+    inputs.forEach((control) => {
+      control.disabled = true;
+    });
+    status.textContent = "Reading your menu…";
     try {
-      const response = await fetch('/api/scan', { method: 'POST', body: photo });
+      const response = await fetch(foodMode ? "/api/food-photo" : "/api/scan", {
+        method: "POST",
+        body: photo,
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      document.querySelector('#transcript').textContent = result.text;
-      document.querySelector('#raw').hidden = !result.text;
+      document.querySelector("#transcript").textContent = result.text;
+      document.querySelector("#raw").hidden = !result.text;
       renderMenu(result.items);
+      if (result.items.length)
+        window.dispatchEvent(
+          new CustomEvent("manna-scan", { detail: result.items }),
+        );
       results.hidden = !result.text && result.items.length === 0;
       status.textContent = result.items.length
-        ? `Found ${result.items.length} menu ${result.items.length === 1 ? 'item' : 'items'}. Check names and prices against the photo.`
-        : 'No menu items found. Try a closer, brighter photo.';
+        ? `Found ${result.items.length} menu ${result.items.length === 1 ? "item" : "items"}. Check names and prices against the photo.`
+        : "No menu items found. Try a closer, brighter photo.";
     } catch (error) {
-      status.textContent = error.message || 'Try scanning again.';
+      status.textContent = error.message || "Try scanning again.";
     } finally {
-      inputs.forEach(control => { control.disabled = false; });
+      document
+        .querySelectorAll("#foodMode,#menuMode")
+        .forEach((b) => (b.disabled = false));
+      inputs.forEach((control) => {
+        control.disabled = false;
+      });
     }
   });
 }
