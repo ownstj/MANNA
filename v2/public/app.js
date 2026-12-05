@@ -146,6 +146,7 @@ for (const input of inputs) {
       if (!response.ok) throw new Error(result.error);
       document.querySelector("#transcript").textContent = result.text;
       document.querySelector("#raw").hidden = !result.text;
+      document.querySelector("#start-order").hidden = true;
       renderMenu(result.items);
       if (result.items.length)
         window.dispatchEvent(

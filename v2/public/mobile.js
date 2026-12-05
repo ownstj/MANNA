@@ -162,14 +162,17 @@ function storiesGrid(ids) {
     "</div>"
   );
 }
+function recordKey(scan) {
+  return "s" + scan.time;
+}
 function scanList(limit) {
   return (
     data.scans
       .slice(0, limit)
       .map(
-        (s, i) =>
+        (s) =>
           '<a class="row" href="#record/' +
-          i +
+          recordKey(s) +
           '"><b>' +
           esc(s.items[0].name) +
           "</b><small>" +
@@ -192,11 +195,14 @@ function draw() {
     location.hash.slice(1) || (data.profile.ready ? "home" : "welcome")
   ).split("/");
   const index = Number(arg);
+  const scan = data.scans.find(s => recordKey(s) === arg) || data.scans[index];
   const active =
     {
       article: "stories",
       report: "scan",
       record: "home",
+      order: "scan",
+      ticket: "scan",
       history: "home",
       settings: "profile",
       welcome: "home",
@@ -427,11 +433,14 @@ function draw() {
     };
   } else if (page === "history") {
     screen.innerHTML = "<h1>스캔 기록</h1>" + scanList(30);
-  } else if (page === "record" && data.scans[index]) {
+  } else if ((page === "order" || page === "ticket") && scan) {
+    drawOrder(scan, page === "ticket");
+  } else if (page === "record" && scan) {
     screen.innerHTML =
       link("history", "‹ 스캔 기록") +
       "<h1>메뉴판 분석 결과</h1>" +
-      data.scans[index].items
+      link("order/" + recordKey(scan), "메뉴 골라 담기") +
+      scan.items
         .map(
           (d, i) =>
             '<button class="row" data-dish="' +
@@ -450,7 +459,7 @@ function draw() {
       .forEach(
         (b) =>
           (b.onclick = () =>
-            showDish(data.scans[index].items[Number(b.dataset.dish)])),
+            showDish(scan.items[Number(b.dataset.dish)])),
       );
   } else if (page === "report" && currentDish) {
     const d = currentDish;
@@ -478,6 +487,66 @@ function draw() {
     location.replace("#home");
   }
 }
+const won = value => value.toLocaleString("ko-KR") + "원";
+
+function drawOrder(scan, ticket) {
+  const key = recordKey(scan);
+  const quantities = scan.quantities ||= {};
+  const corrections = scan.corrections ||= {};
+  const rows = scan.items.map((dish, i) => ({
+    name: corrections[i]?.name ?? dish.name,
+    price: corrections[i] ? corrections[i].price : dish.price,
+    english: dish.english,
+    count: quantities[i] || 0,
+    index: i,
+  }));
+  const selected = rows.filter(row => row.count > 0);
+  const count = selected.reduce((n, row) => n + row.count, 0);
+  const total = selected.reduce((n, row) => n + (row.price ?? 0) * row.count, 0);
+  const unknown = selected.filter(row => row.price == null).length;
+  const amount = unknown ? "가격 확인 항목 " + unknown + "종 · 확인된 금액 " + won(total) : "예상 합계 " + won(total);
+  const footer = '<div class="basket-total" aria-live="polite"><b>총 ' + count + '개</b><strong>' + amount + '</strong></div>';
+  if (ticket) {
+    screen.innerHTML = link("order/" + key, "‹ 수량 수정") +
+      "<h1>이렇게 주문할게요</h1>" +
+      (selected.length ? '<ul class="ticket">' + selected.map(row =>
+        "<li><b>" + esc(row.name) + "</b><strong>" + row.count + "개</strong></li>"
+      ).join("") + "</ul>" + footer + "<p>이 화면을 직원에게 보여주세요.</p>" : "<p>담은 메뉴가 없어요.</p>");
+    return;
+  }
+  screen.innerHTML = link("record/" + key, "‹ 메뉴판") + "<h1>메뉴 골라 담기</h1>" +
+    rows.map(row => {
+      const id = row.index;
+      return '<article class="basket-row"><div><h3>' + esc(row.name) + '</h3><small>' +
+        (row.price == null ? "가격 확인 필요" : won(row.price)) + '</small></div>' +
+        '<div class="stepper"><button data-step="-1" data-index="' + id + '" aria-label="' + esc(row.name) + ' 수량 줄이기" ' + (!row.count ? "disabled" : "") + '>−</button><output>' +
+        row.count + '</output><button data-step="1" data-index="' + id + '" aria-label="' + esc(row.name) + ' 수량 늘리기" ' + (row.count >= 99 ? "disabled" : "") + '>+</button></div>' +
+        '<details><summary>이름·가격 수정</summary><form data-edit="' + id + '"><label>메뉴 이름<input name="name" required maxlength="120" value="' + esc(row.name) +
+        '"></label><label>가격(원)<input name="price" type="number" inputmode="numeric" min="0" max="99999999" step="1" value="' + (row.price ?? "") +
+        '" placeholder="모르면 비워두세요"></label><button>저장</button></form></details></article>';
+    }).join("") + footer + (count ? link("ticket/" + key, "직원에게 주문서 보여주기") : "");
+  screen.querySelectorAll("[data-step]").forEach(button => {
+    button.onclick = () => {
+      const i = Number(button.dataset.index);
+      quantities[i] = Math.max(0, Math.min(99, (quantities[i] || 0) + Number(button.dataset.step)));
+      save();
+      drawOrder(scan, false);
+      screen.querySelector('[data-index="' + i + '"][data-step="' + button.dataset.step + '"]:enabled')?.focus({preventScroll:true});
+    };
+  });
+  screen.querySelectorAll("[data-edit]").forEach(form => {
+    form.onsubmit = event => {
+      event.preventDefault();
+      const fields = new FormData(form);
+      const name = fields.get("name").trim();
+      if (!name) { form.elements.name.focus(); return; }
+      corrections[form.dataset.edit] = {name, price:fields.get("price") === "" ? null : Number(fields.get("price"))};
+      save();
+      drawOrder(scan, false);
+    };
+  });
+}
+
 function rank() {
   return data.done.length >= 8
     ? "골드"
@@ -541,7 +610,11 @@ try {
 } catch {}
 window.addEventListener("manna-report", (e) => showDish(e.detail));
 window.addEventListener("manna-scan", (e) => {
-  data.scans.unshift({ time: Date.now(), items: e.detail.slice(0, 100) });
+  const scan = {time: Math.max(Date.now(), (data.scans[0]?.time || 0) + 1), items: e.detail};
+  data.scans.unshift(scan);
+  const orderLink = document.querySelector("#start-order");
+  orderLink.href = "#order/" + recordKey(scan);
+  orderLink.hidden = false;
   data.scans = data.scans.slice(0, 30);
   save();
 });

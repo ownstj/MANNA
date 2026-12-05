@@ -368,3 +368,24 @@ progress {
   accent-color: #d95326;
   width: 100%;
 }
+
+.basket-row, .basket-total, .ticket li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.basket-row {
+  flex-wrap: wrap;
+  padding: 14px 0;
+  border-bottom: 1px solid #eee;
+}
+.basket-row h3 { margin: 0; overflow-wrap: anywhere; }
+.basket-row details { width: 100%; }
+.basket-row form { margin: 8px 0; }
+.basket-row input { display: block; width: 100%; padding: 8px; }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper button { min-width: 44px; min-height: 44px; }
+.stepper button:disabled { opacity: .4; }
+.basket-total { flex-wrap: wrap; background: #fff4e4; padding: 16px; margin: 16px 0; border-radius: 14px; }
+.ticket { font-size: 1.25rem; }
