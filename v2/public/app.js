@@ -13,21 +13,46 @@ let previewUrl;
 let foodMode = false;
 let catalog = [];
 let vision = false;
+const searchInput = document.querySelector("#query");
+const clearQuery = document.querySelector("#clear-query");
+const allFoods = document.querySelector("#all-foods");
+const matchCount = document.querySelector("#match-count");
+let expanded = false;
+let catalogReady = false;
+const normalizeName = value => value.toLowerCase().normalize("NFC").replace(/\s+/g,"");
 function findFoods() {
-  const query = document.querySelector("#query").value.trim().toLowerCase();
+  const query = normalizeName(searchInput.value);
   const matches = document.querySelector("#matches");
   matches.replaceChildren();
-  for (const dish of catalog.filter((d) =>
-    (d.name + d.english).toLowerCase().includes(query),
-  )) {
-    const button = element("button", dish.name);
-    button.onclick = () =>
-      window.dispatchEvent(new CustomEvent("manna-report", { detail: dish }));
+  clearQuery.hidden = !searchInput.value;
+  allFoods.hidden = true;
+  if (!catalogReady) return;
+  const foods = catalog.filter(d => [d.name,d.english].some(name => normalizeName(name || "").includes(query)));
+  const visible = query || expanded ? foods : foods.slice(0,3);
+  matchCount.textContent = query ? "검색 결과 " + foods.length + "개" : "등록된 음식 " + foods.length + "개";
+  for (const dish of visible) {
+    const button = element("button", "");
+    const names = element("span","");
+    names.append(element("strong",dish.name));
+    if (dish.english) {
+      const translation = element("small",dish.english);
+      translation.lang = "en";
+      names.append(translation);
+    }
+    const arrow = element("span","›");
+    arrow.setAttribute("aria-hidden","true");
+    button.append(names,arrow);
+    button.onclick = () => window.dispatchEvent(new CustomEvent("manna-report",{detail:dish}));
     matches.append(button);
   }
-  if (!matches.childElementCount) matches.textContent = "검색 결과가 없어요.";
+  if (!foods.length) matches.append(element("p",query ? "일치하는 음식이 없어요. 이름의 일부로 다시 찾아보세요." : "등록된 음식이 없어요."));
+  allFoods.hidden = Boolean(query) || foods.length <= 3;
+  allFoods.setAttribute("aria-expanded",String(expanded));
+  allFoods.textContent = expanded ? "목록 접기" : "전체 " + foods.length + "개 보기";
 }
-document.querySelector("#query").oninput = findFoods;
+searchInput.oninput = () => { expanded = false; findFoods(); };
+clearQuery.onclick = () => { searchInput.value = ""; searchInput.oninput(); searchInput.focus(); };
+allFoods.onclick = () => { expanded = !expanded; findFoods(); };
 async function switchMode(food) {
   foodMode = food;
   document
@@ -54,8 +79,10 @@ async function switchMode(food) {
   if (!food) return;
   try {
     const response = await fetch("/api/foods");
+    if (!response.ok) throw Error();
     const info = await response.json();
     catalog = info.catalog;
+    catalogReady = true;
     vision = info.vision;
     if (!foodMode) return;
     document.querySelector(".controls").hidden = !vision;

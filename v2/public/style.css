@@ -564,3 +564,17 @@ progress {
 #scan-progress { background: #fff4e9; padding: 12px; border-radius: 12px; }
 #scan-progress progress { min-width: 32px; accent-color: #ae4322; }
 #scan-clock { font-size: .8rem; }
+
+#lookup { margin: 20px 0; }
+#lookup > label { display: block; margin-bottom: 8px; font-size: 1.08rem; font-weight: 700; }
+.food-search-field { display: flex; align-items: center; min-height: 48px; border: 1px solid #d9cec5; border-radius: 13px; background: #fffcf8; }
+.food-search-field:focus-within { outline: 2px solid #ab4624; outline-offset: 2px; }
+#query { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 0; background: transparent; outline: 0; }
+#clear-query, #all-foods { background: transparent; border: 0; font: inherit; color: #913e20; cursor: pointer; }
+#clear-query { min-width: 44px; font-size: 1.4rem; }
+#match-count { margin: 12px 0 4px; color: #665e59; font-size: .82rem; }
+#matches button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 5px; background: white; border: 0; border-bottom: 1px solid #eee9e4; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+#matches button small { display: block; color: #65616a; margin-top: 2px; }
+#matches button > span:last-child { color: #8b5c47; }
+#matches p { padding: 14px; background: #faf6f1; border-radius: 10px; font-size: .9rem; }
+#all-foods { width: 100%; font-weight: 650; }

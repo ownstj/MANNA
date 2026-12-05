@@ -39,12 +39,15 @@
           </div>
           <p class="scan-file-note">최대 15 MB · 여러 장인 파일은 첫 장만 읽어요.<br>AI 연결 시 선택한 이미지를 인식 서비스로 전송해요.</p>
           <div id="lookup" hidden>
-            <label
-              >음식 이름으로 찾기<input
-                id="query"
-                placeholder="예: 김치찌개, tofu"
-            /></label>
+            <label for="query">음식 이름으로 찾기</label>
+            <div class="food-search-field">
+              <input id="query" type="text" enterkeyhint="search" autocomplete="off"
+                placeholder="한글 또는 영어로 검색" aria-controls="matches">
+              <button type="button" id="clear-query" aria-label="검색어 지우기" hidden>×</button>
+            </div>
+            <p id="match-count" role="status"></p>
             <div id="matches"></div>
+            <button type="button" id="all-foods" aria-expanded="false" aria-controls="matches" hidden>전체 목록 보기</button>
           </div>
           <div id="scan-progress" hidden><progress max="3" value="0" aria-label="완료된 스캔 단계"></progress><span id="scan-clock"></span></div>
           <p id="status" role="status"></p>
