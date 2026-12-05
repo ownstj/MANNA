@@ -1,3 +1,4 @@
+import { publishedStories, startDailyStories } from "./daily-stories.mjs";
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -68,6 +69,10 @@ function send(response, status, data) {
 
 createServer(async (request, response) => {
   const path = new URL(request.url, "http://localhost").pathname;
+  if (request.method === "GET" && path === "/api/stories") {
+    try { return send(response,200,await publishedStories()); }
+    catch { return send(response,503,{error:"카드뉴스를 불러오지 못했어요."}); }
+  }
   if (request.method === "GET" && files.has(path)) {
     const [file, type] = files.get(path);
     response.writeHead(200, {
@@ -190,6 +195,7 @@ createServer(async (request, response) => {
   Number(process.env.PORT ?? 3000),
   process.env.HOST ?? "127.0.0.1",
   () => {
+    startDailyStories();
     console.log("MANNA v2 is ready.");
   },
 );

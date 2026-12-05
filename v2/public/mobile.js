@@ -98,25 +98,39 @@ function image(i) {
 function link(to, label) {
   return '<a class="action" href="#' + to + '">' + esc(label) + "</a>";
 }
+const editions = new Map(stories.map(([topic,title,category,body],id) =>
+  [id,{id,topic,title,category,image:image(id),cards:[{heading:topic,body}]}]));
+let dailyIds = [];
+let feedLoading = false;
+let feedChecked = 0;
+let feedFailed = false;
+function editionIds() {
+  return [...dailyIds,...stories.keys()];
+}
+async function refreshStories() {
+  if (feedLoading || Date.now()-feedChecked<60000) return;
+  feedLoading = true;
+  try {
+    const res = await fetch("/api/stories");
+    if (!res.ok) throw Error();
+    const rows = await res.json();
+    dailyIds = rows.map(row=>row.id);
+    for (const row of rows) editions.set(row.id,row);
+    feedFailed = false;
+  } catch { feedFailed = true; }
+  finally { feedLoading = false; feedChecked = Date.now(); }
+  const [page] = location.hash.slice(1).split("/");
+  if (["home","stories","profile"].includes(page) || (!page && data.profile.ready) ||
+      (page==="article" && !screen.querySelector("#memo"))) draw();
+}
+function cover(article) {
+  return article.image ? '<img class="edition-cover" src="'+article.image+'" alt="">' :
+    '<div class="edition-type '+(article.category==="카페" ? 'cafe' : '')+'" aria-hidden="true"><b>'+esc(article.topic)+'</b></div>';
+}
 function storiesGrid(ids) {
-  return (
-    '<div class="storygrid">' +
-    ids
-      .map(
-        (i) =>
-          '<a href="#article/' +
-          i +
-          '"><img src="' +
-          image(i) +
-          '" alt=""><small>' +
-          stories[i][0] +
-          "</small><b>" +
-          stories[i][1] +
-          "</b></a>",
-      )
-      .join("") +
-    "</div>"
-  );
+  const rows = ids.map(id=>editions.get(id)).filter(Boolean);
+  return '<div class="edition-list">'+rows.map(a=>'<a href="#article/'+encodeURIComponent(a.id)+'">'+cover(a)+
+    '<div><small>'+esc(a.category)+(a.image ? '' : ' · '+esc(a.id))+'</small><h3>'+esc(a.title)+'</h3></div></a>').join("")+'</div>';
 }
 function recordKey(scan) {
   return "s" + scan.time;
@@ -150,6 +164,7 @@ function draw() {
   const [page, arg] = (
     location.hash.slice(1) || (data.profile.ready ? "home" : "welcome")
   ).split("/");
+  if (["home","stories","profile","article"].includes(page)) refreshStories();
   const index = Number(arg);
   const scan = data.scans.find(s => recordKey(s) === arg) || data.scans[index];
   const active =
@@ -202,7 +217,7 @@ function draw() {
       '<div class="heading"><h2>카드뉴스</h2>' +
       link("stories", "전체 보기") +
       "</div>" +
-      storiesGrid([0, 1]);
+      storiesGrid(editionIds().slice(0,2));
     screen.querySelector("#home-scan").onclick = () => document.querySelector("#menuMode").click();
     screen.querySelector("#next").onclick = () => {
       data.rec = (data.rec + 1) % recommendations.length;
@@ -231,67 +246,42 @@ function draw() {
         : "<p>카드뉴스의 저장 버튼을 눌러 모아보세요.</p>");
   } else if (page === "stories") {
     const filters = ["전체", "음식", "카페", "저장됨"];
-    screen.innerHTML =
-      '<h1>카드뉴스</h1><div class="filters">' +
-      filters
-        .map(
-          (v) =>
-            '<button aria-pressed="' + (filter === v) + '">' + v + "</button>",
-        )
-        .join("") +
-      "</div>" +
-      storiesGrid(
-        stories
-          .map((_, i) => i)
-          .filter(
-            (i) =>
-              filter === "전체" ||
-              stories[i][2] === filter ||
-              (filter === "저장됨" && data.liked.includes(i)),
-          ),
-      );
-    screen.querySelectorAll(".filters button").forEach(
-      (b) =>
-        (b.onclick = () => {
-          filter = b.textContent;
-          draw();
-        }),
-    );
-    if (!screen.querySelector(".storygrid a"))
-      screen.querySelector(".storygrid").textContent =
-        "저장한 카드뉴스가 없어요.";
-  } else if (page === "article" && stories[index]) {
-    const article = stories[index];
-    screen.innerHTML =
-      link("stories", "‹ 카드뉴스") +
-      '<img class="cover" src="' +
-      image(index) +
-      '" alt=""><small>' +
-      article[0] +
-      "</small><h1>" +
-      article[1] +
-      "</h1><p>" +
-      article[3] +
-      '</p><button id="like">' +
-      (data.liked.includes(index) ? "저장 취소" : "카드 저장") +
-      '</button> <button id="share">공유</button><p id="share-link"></p><form id="memo"><label>내 감상<textarea maxlength="500">' +
-      esc(data.notes["story" + index]) +
-      "</textarea></label><button>감상 저장</button></form>";
-    screen.querySelector("#like").onclick = () => {
-      data.liked = data.liked.includes(index)
-        ? data.liked.filter((i) => i !== index)
-        : [index, ...data.liked];
+    const ids = editionIds().filter(id => filter==="전체" || editions.get(id).category===filter ||
+      (filter==="저장됨" && data.liked.includes(id)));
+    screen.innerHTML = '<div class="edition-heading"><h1>카드뉴스</h1><p>하루 한 편, 한국 음식과 가까워지는 시간</p></div><div class="filters edition-filters">'+
+      filters.map(v=>'<button aria-pressed="'+(filter===v)+'">'+v+'</button>').join("")+'</div>'+
+      (ids.length ? storiesGrid(ids) : '<p>저장한 카드뉴스가 없어요.</p>')+
+      (feedFailed ? '<button id="retry-feed">새 카드뉴스 다시 불러오기</button>' : '');
+    screen.querySelectorAll(".edition-filters button").forEach(b=>b.onclick=()=>{ filter=b.textContent; draw(); });
+    const retry = screen.querySelector("#retry-feed");
+    if (retry) retry.onclick=()=>{ feedChecked=0;refreshStories(); };
+  } else if (page === "article") {
+    const id = /^\d+$/.test(arg) ? Number(arg) : arg;
+    const article = editions.get(id);
+    if (!article) {
+      screen.innerHTML = link("stories","‹ 카드뉴스")+'<p role="status">'+
+        (!feedChecked || feedLoading ? "카드뉴스를 불러오는 중…" : feedFailed ? "카드뉴스를 불러오지 못했어요." : "이 카드뉴스를 찾을 수 없어요.")+'</p>';
+      return;
+    }
+    const liked = data.liked.includes(id);
+    screen.innerHTML = link("stories","‹ 카드뉴스")+
+      '<article class="edition-reader"><small>'+esc(article.category)+(article.image ? '' : ' · '+esc(article.id)+' · AI 작성')+'</small><h1>'+esc(article.title)+'</h1>'+
+      cover(article)+article.cards.map(card=>'<section><h2>'+esc(card.heading)+'</h2><p>'+esc(card.body)+'</p></section>').join("")+
+      '</article><div class="edition-actions"><button id="like" aria-pressed="'+liked+'">'+(liked ? '저장 취소' : '카드 저장')+'</button><button id="share">공유</button></div>'+
+      '<p id="share-link"></p><form id="memo"><label>내 감상<textarea maxlength="500">'+esc(data.notes["story"+id])+'</textarea></label><button>감상 저장</button></form>';
+    const like = screen.querySelector("#like");
+    like.onclick = () => {
+      const already = data.liked.includes(id);
+      data.liked = already ? data.liked.filter(i=>i!==id) : [id,...data.liked];
       save();
-      draw();
+      like.setAttribute("aria-pressed",String(!already));
+      like.textContent = already ? "카드 저장" : "저장 취소";
     };
     screen.querySelector("#share").onclick = async () => {
-      try {
-        await navigator.share({ title: article[1], url: location.href });
-      } catch {
-        screen.querySelector("#share-link").textContent = location.href;
-      }
+      try { await navigator.share({title:article.title,url:location.href}); }
+      catch (error) { if (error.name!=="AbortError") screen.querySelector("#share-link").textContent=location.href; }
     };
-    noteForm("story" + index);
+    noteForm("story"+id);
   } else if (page === "challenge") {
     renderChallenges(screen, arg, data, save, esc);
   } else if (page === "history") {
@@ -525,6 +515,9 @@ window.addEventListener("manna-scan", (e) => {
   data.scans = data.scans.slice(0, 30);
   save();
   if (!e.detail.foodMode && location.hash === "#scan") location.hash = "record/" + recordKey(scan);
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && ["home","stories","profile","article"].includes(location.hash.slice(1).split("/")[0])) refreshStories();
 });
 window.addEventListener("hashchange", () => {
   draw();
