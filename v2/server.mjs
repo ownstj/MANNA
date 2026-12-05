@@ -93,15 +93,18 @@ createServer(async (request, response) => {
   if (request.method === "POST" && path === "/api/taste") {
     const name = new URL(request.url, "http://localhost").searchParams.get("name")?.trim();
     if (!name || name.length > 500) return send(response, 400, {error:"음식 이름을 확인해 주세요."});
-    if (tasteCache.has(name)) return send(response, 200, tasteCache.get(name));
+    const lang = new URL(request.url,"http://localhost").searchParams.get("lang") || "ko";
+    if (!["ko","en"].includes(lang)) return send(response,400,{error:"Unsupported language"});
+    const cacheKey = lang + ":" + name;
+    if (tasteCache.has(cacheKey)) return send(response, 200, tasteCache.get(cacheKey));
     const config = visionConfig();
     if (!config) return send(response, 503, {error:"AI 연결 후 상세 분석을 볼 수 있어요."});
     if (analyzingTaste) return send(response, 503, {error:"다른 리포트를 분석 중이에요. 잠시 후 다시 시도해 주세요."});
     analyzingTaste = true;
     try {
-      const report = await analyzeTaste(config, name);
+      const report = await analyzeTaste(config, name, lang);
       if (tasteCache.size >= 250) tasteCache.delete(tasteCache.keys().next().value);
-      tasteCache.set(name, report);
+      tasteCache.set(cacheKey, report);
       return send(response, 200, report);
     } catch (error) {
       return send(response, error.status || 502, {error:error.status ? error.message : "분석 응답을 읽지 못했어요. 다시 시도해 주세요."});

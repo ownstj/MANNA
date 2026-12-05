@@ -531,3 +531,6 @@ progress {
 .order-dock .basket-total { display: grid; margin: 0; padding: 0; gap: 0; background: white; font-size: .86rem; }
 .dish-photo { position: relative; }
 .dish-photo small { position: absolute; bottom: 4px; left: 4px; padding: 1px 5px; border-radius: 5px; color: white; background: #27221bc9; font-size: .65rem; }
+.taste-language { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 0; }
+.taste-language select { width: auto; min-height: 44px; }
+.taste-report section { line-height: 1.65; overflow-wrap: anywhere; }

@@ -1,7 +1,7 @@
 import {preferences} from "./preferences.js";
 import {menuPhoto, rememberMenuPhotos} from "./menu-photos.js";
 import { renderChallenges } from "./challenge.js";
-import {referenceTaste, tasteChart} from "./taste.js";
+import {referenceTaste, tasteChart, savedTaste} from "./taste.js";
 const screen = document.querySelector("#screen");
 const tabs = document.querySelector("#tabs");
 const scanner = document.querySelector("#scanner");
@@ -302,52 +302,72 @@ function draw() {
     drawOrder(scan, false);
   } else if (page === "report" && currentDish) {
     const d = currentDish;
-    const reference = referenceTaste(d.name);
-    const report = reference || d.taste;
-    const ingredients = d.ingredients || report?.ingredients || "";
-    const tags = ingredients.split(/[,，]/).filter(Boolean).map(s =>
+    const en = data.reportLanguage === "en";
+    const lang = en ? "en" : "ko";
+    const t = (ko,eng) => en ? eng : ko;
+    const reference = referenceTaste(d.name,lang);
+    const legacy = savedTaste(d.taste);
+    const report = reference || d.reports?.[lang] || (!en ? legacy : null);
+    const scores = reference?.scores || d.reportScores || legacy?.scores || report?.scores;
+    const ingredients = en ? report?.ingredients : d.ingredients || report?.ingredients;
+    const tags = (ingredients || "").split(/[,，]/).filter(Boolean).map(s =>
       '<span class="taste-tag">' + esc(s.trim()) + '</span>').join("");
     const section = (title, content) => '<section><h3>' + title + '</h3>' + content + '</section>';
-    screen.innerHTML = '<h1>' + esc(d.name) + '</h1><p>' + esc(d.english) +
-      (Number.isSafeInteger(d.price) ? " · " + won(d.price) : "") +
-      '</p><article class="taste-report"><h2>맛 분석 리포트</h2>' +
-      (report ? (tasteChart(report.scores) || '<p>맛 강도를 추정하기 어려워요.</p>') +
-        '<small>' + (reference ? '대표 조리법 기준' : 'AI가 일반적인 조리법으로 추정') +
-        ' · 100에 가까울수록 강해요.</small>' :
-        '<button id="load-taste">AI로 상세 맛 분석하기</button><p role="status" id="taste-status"></p>') +
-      section("음식 소개", esc(d.description || "등록된 설명이 없어요.")) +
-      section("내 식습관과 비교", preferenceText() + ingredientReview({...d, ingredients}) +
-        '<p>예상 재료만으로 알레르기나 식단 적합성을 판단하기 어려워요. 주문 전 직원에게 확인해 주세요.</p>') +
-      section("들어가는 재료 (예상)", tags || "확인된 재료 정보가 없어요.") +
-      (report ? section("식감 특성", esc(report.texture || "정보가 부족해요.")) +
-        section("비슷한 외국 음식", esc(report.similar || "정보가 부족해요.")) +
-        section("맛이 비슷한 한국 음식", esc(report.local || "정보가 부족해요.")) : "") +
-      '</article><form id="memo"><label>내 시식 기록<textarea maxlength="500">' +
-      esc(data.notes["dish" + d.name]) +
-      "</textarea></label><button>기록 저장</button></form>" + link("scan", "다시 스캔");
+    const guide = report?.guide;
+    const intro = report?.intro || (en ? d.english : d.name);
+    const chart = tasteChart(scores,lang);
+    const units = t("0은 거의 느껴지지 않는 맛, 10은 매우 강한 맛이에요.","0 means barely perceptible; 10 means very intense.");
+    screen.innerHTML = '<div lang="'+lang+'"><h1>' + esc(en ? d.english || d.name : d.name) + '</h1><p>' +
+      esc(en ? d.name : d.english) + (Number.isSafeInteger(d.price) ? " · " + d.price.toLocaleString(lang) + " KRW" : "") +
+      '</p><label class="taste-language">'+t("리포트 언어","Report language")+
+      '<select><option value="ko">한국어</option><option value="en">English</option></select></label>'+
+      '<article class="taste-report"><h2>'+t("맛 분석 리포트","Taste report")+'</h2>'+chart+
+      (chart ? '<small>'+t("일반적인 조리법 기준","Typical preparation")+' · '+units+'</small>' : '')+
+      (!guide ? '<button id="load-taste">'+t("AI로 상세 맛 분석하기","Get detailed tasting notes")+'</button><p role="status" id="taste-status"></p>' : '')+
+      section(t("음식 소개","About this dish"),esc(report?.intro || (en && d.description && !/[가-힣]/.test(d.description) ? d.description : !en && /[가-힣]/.test(d.description) ? d.description : intro)))+
+      (guide ? section(t("첫입부터 끝맛까지","From first bite to finish"),esc(guide)) : '')+
+      (report ? section(t("식감 특성","Texture"),esc(report.texture || t("정보가 부족해요.","No texture notes available.")))+
+        section(t("비슷한 외국 음식","A familiar comparison"),esc(report.similar || t("정보가 부족해요.","No comparison available.")))+
+        section(t("맛이 비슷한 한국 음식","Another Korean dish to try"),esc(report.local || t("정보가 부족해요.","No comparison available."))) : '')+
+      section(t("들어가는 재료 (예상)","Typical ingredients"), tags || t("확인된 재료 정보가 없어요.","Ingredient details are unavailable."))+
+      section(t("내 식습관과 비교","Your dietary preferences"),preferenceText(en)+ingredientReview({ingredients:d.ingredients || report?.ingredientsKo || (!en && report?.ingredients) || ""},en)+
+        '<p>'+t("재료와 조리법은 식당마다 달라요. 알레르기나 식단 제한이 있으면 주문 전 직원에게 확인해 주세요.","Recipes vary. If you have allergies or dietary restrictions, confirm the ingredients with the restaurant before ordering.")+'</p>')+
+      '</article><form id="memo"><label>'+t("내 시식 기록","My tasting notes")+'<textarea maxlength="500">'+esc(data.notes["dish"+d.name])+
+      '</textarea></label><button>'+t("기록 저장","Save notes")+'</button></form>'+link("scan",t("다시 스캔","Scan again"))+'</div>';
+    const redraw = () => {
+      const draft = screen.querySelector("#memo textarea").value;
+      draw();
+      screen.querySelector("#memo textarea").value = draft;
+    };
+    const selector = screen.querySelector(".taste-language select");
+    selector.value = lang;
+    selector.onchange = () => {
+      data.reportLanguage = selector.value;
+      save();
+      redraw();
+      screen.querySelector(".taste-language select").focus({preventScroll:true});
+    };
     const load = screen.querySelector("#load-taste");
     if (load) load.onclick = async () => {
       const feedback = screen.querySelector("#taste-status");
       load.disabled = true;
-      feedback.textContent = "일반적인 조리법을 기준으로 분석하고 있어요…";
+      feedback.textContent = t("일반적인 조리법을 기준으로 분석하고 있어요…","Preparing tasting notes…");
       try {
-        const res = await fetch("/api/taste?name=" + encodeURIComponent(d.name), {method:"POST"});
+        const res = await fetch("/api/taste?" + new URLSearchParams({name:d.name,lang}), {method:"POST"});
         const result = await res.json();
-        if (!res.ok) throw new Error(result.error);
-        d.taste = result;
+        if (!res.ok) throw Error(t(result.error,"Analysis is unavailable. Please try again later."));
+        if (!result.guide && !result.texture && !result.scores) throw Error(t("이 음식의 맛을 추정하기 어려워요.","There is too little information about this dish."));
+        (d.reports ||= {})[lang] = result;
+        d.reportScores ||= legacy?.scores || result.scores;
         if (currentDish !== d) return;
         sessionStorage.setItem("manna.report", JSON.stringify(d));
-        if (load.isConnected) {
-          const draft = screen.querySelector("#memo textarea").value;
-          draw();
-          screen.querySelector("#memo textarea").value = draft;
-        }
+        if (load.isConnected) redraw();
       } catch (error) {
-        feedback.textContent = error.message || "분석을 다시 시도해 주세요.";
+        feedback.textContent = error.message;
         load.disabled = false;
       }
     };
-    noteForm("dish" + d.name);
+    noteForm("dish" + d.name,t("저장했어요","Saved"));
   } else {
     location.replace("#home");
   }
@@ -427,7 +447,11 @@ function drawOrder(scan, ticket, group = null) {
   });
 }
 
-function ingredientReview(dish) {
+const dietaryEnglish = {
+  "비건":"Vegan","프루테리언":"Fruitarian","락토":"Lacto-vegetarian","오보":"Ovo-vegetarian","락토 오보":"Lacto-ovo vegetarian","폴로":"Pollotarian","페스코":"Pescatarian","플렉시테리언":"Flexitarian","선택 없음":"No preference","할랄":"Halal","소고기 제외":"No beef","돼지고기 제외":"No pork","동물성 식품 제외":"No animal products",
+  "콩":"Soy","우유":"Milk","계란":"Egg","달걀":"Egg","게":"Crab","새우":"Shrimp","조개류":"Shellfish","조개":"Clams","굴":"Oysters","홍합":"Mussels","땅콩":"Peanuts","아몬드":"Almonds","밀":"Wheat","메밀":"Buckwheat","호두":"Walnuts","참깨":"Sesame","생선":"Fish","소고기":"Beef","돼지고기":"Pork","닭고기":"Chicken","멸치":"Anchovies","오징어":"Squid","치즈":"Cheese","버터":"Butter"
+};
+function ingredientReview(dish,en=false) {
   const ingredients = dish.ingredients || "";
   const profile = data.profile;
   const exclusions = [...(profile.allergy || [])];
@@ -454,31 +478,32 @@ function ingredientReview(dish) {
     ...new Set(exclusions.filter((term) => ingredients.includes(term))),
   ];
   return found.length
-    ? '<p class="ingredient-note">대표 재료 중 확인할 항목 · ' +
-        found.map(esc).join(", ") +
+    ? '<p class="ingredient-note">' + (en ? 'Ingredients to check · ' : '대표 재료 중 확인할 항목 · ') +
+        found.map(v=>esc(en ? dietaryEnglish[v] || v : v)).join(", ") +
         "</p>"
     : "";
 }
-function preferenceText() {
+function preferenceText(en=false) {
   const p = data.profile;
+  const display = v => en ? dietaryEnglish[v] || v : v;
   return (
     [
       p.country,
-      p.diet,
-      ...(p.faith || []),
-      ...(p.allergy || []).map((v) => v + " 알레르기"),
+      display(p.diet),
+      ...(p.faith || []).map(display),
+      ...(p.allergy || []).map(v => display(v) + (en ? " allergy" : " 알레르기")),
     ]
       .filter(Boolean)
       .map(esc)
-      .join(" · ") || "등록한 식습관이 없어요."
+      .join(" · ") || (en ? "No preferences saved." : "등록한 식습관이 없어요.")
   );
 }
-function noteForm(key) {
+function noteForm(key, savedLabel="저장했어요") {
   screen.querySelector("#memo").onsubmit = (e) => {
     e.preventDefault();
     data.notes[key] = e.target.querySelector("textarea").value;
     save();
-    e.target.querySelector("button").textContent = "저장했어요";
+    e.target.querySelector("button").textContent = savedLabel;
   };
 }
 function showDish(dish) {
