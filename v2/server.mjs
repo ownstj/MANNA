@@ -5,8 +5,10 @@ import { readFile } from "node:fs/promises";
 import { leaderboard } from "./scores.mjs";
 import { parseMenu, catalog } from "./menu.mjs";
 
+import { normalize, recognize, visionConfig } from "./vision.mjs";
+
 const run = promisify(execFile);
-const maxBytes = 6 * 1024 * 1024;
+const maxBytes = 15 * 1024 * 1024;
 const files = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
@@ -66,9 +68,7 @@ createServer(async (request, response) => {
   if (request.method === "GET" && path === "/api/foods") {
     return send(response, 200, {
       catalog,
-      vision: Boolean(
-        process.env.MANNA_VISION_URL && process.env.MANNA_VISION_MODEL,
-      ),
+      vision: Boolean(visionConfig()),
     });
   }
   if (path === "/api/ranking") return leaderboard(request, response, send);
@@ -79,7 +79,7 @@ createServer(async (request, response) => {
     return send(response, 404, { error: "Page not found." });
   }
   if (Number(request.headers["content-length"]) > maxBytes) {
-    return send(response, 413, { error: "Choose a photo under 6 MB." });
+    return send(response, 413, { error: "Choose a photo under 15 MB." });
   }
   if (activeScans >= 1) {
     return send(response, 503, {
@@ -95,83 +95,14 @@ createServer(async (request, response) => {
       size += chunk.length;
       if (size > maxBytes) {
         response.setHeader("Connection", "close");
-        return send(response, 413, { error: "Choose a photo under 6 MB." });
+        return send(response, 413, { error: "Choose a photo under 15 MB." });
       }
       chunks.push(chunk);
     }
-    const image = Buffer.concat(chunks);
-    const jpeg = image[0] === 255 && image[1] === 216 && image[2] === 255;
-    const png = image
-      .subarray(0, 8)
-      .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    if (!jpeg && !png) {
-      return send(response, 415, { error: "Choose a JPEG or PNG photo." });
-    }
-
-    if (path === "/api/food-photo") {
-      const endpoint = process.env.MANNA_VISION_URL;
-      const model = process.env.MANNA_VISION_MODEL;
-      if (!endpoint || !model)
-        return send(response, 503, {
-          error: "사진 인식 모델 연결이 필요해요. 음식 이름으로 찾아보세요.",
-        });
-      const headers = { "Content-Type": "application/json" };
-      if (process.env.MANNA_VISION_KEY)
-        headers.Authorization = "Bearer " + process.env.MANNA_VISION_KEY;
-      const upstream = await fetch(endpoint, {
-        method: "POST",
-        headers,
-        signal: AbortSignal.timeout(25000),
-        body: JSON.stringify({
-          model,
-          max_tokens: 180,
-          messages: [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: "Identify the visible Korean dish. Return only JSON with string fields name (Korean), english and description (English). If uncertain or not food return {}. Do not infer allergens.",
-                },
-                {
-                  type: "image_url",
-                  image_url: {
-                    url:
-                      "data:" +
-                      (png ? "image/png" : "image/jpeg") +
-                      ";base64," +
-                      image.toString("base64"),
-                  },
-                },
-              ],
-            },
-          ],
-        }),
-      });
-      if (!upstream.ok)
-        return send(response, 502, {
-          error: "사진 인식 서비스가 응답하지 않았어요.",
-        });
-      const message =
-        (await upstream.json()).choices?.[0]?.message?.content || "";
-      const item = JSON.parse(
-        message.replace(/^`{3}(json)?|`{3}$/g, "").trim(),
-      );
-      const known = catalog.find((food) => food.name === item?.name);
-      const items =
-        typeof item?.name === "string" && item.name.trim()
-          ? [
-              known || {
-                name: item.name,
-                english: String(item.english || ""),
-                description: String(item.description || ""),
-                price: null,
-                category: "사진 인식 후보",
-              },
-            ]
-          : [];
-      return send(response, 200, { items, text: "" });
-    }
+    const image = await normalize(Buffer.concat(chunks));
+    const config = visionConfig();
+    if (config) return send(response, 200, await recognize(config, image, path === "/api/scan"));
+    if (path === "/api/food-photo") return send(response, 503, {error:"서버에 이미지 API 설정이 필요해요."});
     const child = run(
       "tesseract",
       [
@@ -192,8 +123,9 @@ createServer(async (request, response) => {
     child.child.stdin.on("error", () => {});
     child.child.stdin.end(image);
     const { stdout } = await child;
-    return send(response, 200, parseMenu(stdout));
+    return send(response, 200, {...parseMenu(stdout), engine:"ocr"});
   } catch (error) {
+    if (error.status) return send(response, error.status, {error:error.message});
     console.error("Menu scan failed", error.code ?? error.name);
     return send(response, 502, {
       error:

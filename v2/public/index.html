@@ -28,14 +28,15 @@
             <p id="hint">메뉴 이름과 가격이 함께 보이도록 찍어 주세요.</p>
             <img id="preview" alt="메뉴판 분석 결과 photo" hidden />
           </div>
+          <p class="intro">최대 15 MB · 여러 장인 파일은 첫 장을 읽어요. API가 연결된 서버에서는 선택한 이미지를 인식 서비스로 보냅니다.</p>
           <div class="controls">
             <label class="primary"
               >카메라로 촬영<input
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif,.avif,.tif,.tiff,.bmp,.webp,.gif"
                 capture="environment"
             /></label>
-            <label>갤러리에서 선택<input type="file" accept="image/*" /></label>
+            <label>이미지·PDF 선택<input type="file" accept="image/*,application/pdf,.pdf,.heic,.heif,.avif,.tif,.tiff,.bmp,.webp,.gif" /></label>
           </div>
           <div id="lookup" hidden>
             <label

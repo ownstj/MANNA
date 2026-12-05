@@ -121,12 +121,18 @@ for (const input of inputs) {
     input.value = "";
     if (!photo) return;
     results.hidden = true;
-    if (photo.size > 6 * 1024 * 1024) {
-      status.textContent = "Choose a photo under 6 MB.";
+    if (photo.size > 15 * 1024 * 1024) {
+      status.textContent = "15 MB 이하의 이미지를 선택해 주세요.";
       return;
     }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(photo);
+    preview.onerror = () => {
+      preview.hidden = true;
+      const hint = document.querySelector("#hint");
+      hint.hidden = false;
+      hint.textContent = "선택한 파일: " + photo.name;
+    };
     preview.src = previewUrl;
     preview.hidden = false;
     document.querySelector("#hint").hidden = true;
@@ -136,7 +142,7 @@ for (const input of inputs) {
     inputs.forEach((control) => {
       control.disabled = true;
     });
-    status.textContent = "Reading your menu…";
+    status.textContent = "이미지를 읽고 있어요…";
     try {
       const response = await fetch(foodMode ? "/api/food-photo" : "/api/scan", {
         method: "POST",
@@ -154,7 +160,7 @@ for (const input of inputs) {
         );
       results.hidden = !result.text && result.items.length === 0;
       status.textContent = result.items.length
-        ? `Found ${result.items.length} menu ${result.items.length === 1 ? "item" : "items"}. Check names and prices against the photo.`
+        ? `${result.engine === "vision" ? "이미지 API" : "문자 인식"}로 ${result.items.length}개 항목을 찾았어요. 이름과 가격을 확인해 주세요.`
         : "No menu items found. Try a closer, brighter photo.";
     } catch (error) {
       status.textContent = error.message || "Try scanning again.";
