@@ -15,6 +15,11 @@ const files = new Map([
   ["/style.css", ["style.css", "text/css; charset=utf-8"]],
 ]);
 files.set("/mobile.js", ["mobile.js", "text/javascript; charset=utf-8"]);
+files.set("/challenge.js", ["challenge.js", "text/javascript; charset=utf-8"]);
+for (const name of ["mascot", "medal", "people"]) {
+  const asset = "challenge/" + name + ".webp";
+  files.set("/" + asset, [asset, "image/webp"]);
+}
 files.set("/taste.js", ["taste.js", "text/javascript; charset=utf-8"]);
 const assets = new URL(
   "../../manna-web/public/assets/",

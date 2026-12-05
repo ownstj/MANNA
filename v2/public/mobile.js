@@ -1,3 +1,4 @@
+import { renderChallenges } from "./challenge.js";
 import {referenceTaste, tasteChart} from "./taste.js";
 const screen = document.querySelector("#screen");
 const tabs = document.querySelector("#tabs");
@@ -69,17 +70,6 @@ const recommendations = [
     "감자, 식용유",
     "순한 편",
   ],
-];
-const tracks = [
-  [
-    "한국 매운맛 챌린지",
-    "떡볶이",
-    "김치찌개",
-    "닭볶음탕",
-    "비빔냉면",
-    "아귀찜",
-  ],
-  ["한국 전통음식 챌린지", "비빔밥", "감자전", "불고기", "된장찌개", "잡채"],
 ];
 const diets = [
   "비건",
@@ -364,74 +354,7 @@ function draw() {
     };
     noteForm("story" + index);
   } else if (page === "challenge") {
-    screen.innerHTML =
-      '<h1>나의 챌린지 현황</h1><div class="panel"><strong>' +
-      rank() +
-      "</strong><p>먹어본 음식 " +
-      data.done.length +
-      ' / 10</p><progress max="10" value="' +
-      data.done.length +
-      '"></progress></div>' +
-      tracks
-        .map(
-          ([title, ...foods]) =>
-            "<fieldset><legend>" +
-            title +
-            "</legend>" +
-            chips(foods, "tried", data.done) +
-            "</fieldset>",
-        )
-        .join("") +
-      '<h2>챌린지 랭킹</h2><form id="rank"><label>공개할 별명<input required maxlength="24" name="nickname" value="' +
-      esc(data.nickname) +
-      '"></label><button>내 기록 공유</button></form><ol id="board"></ol>';
-    screen.querySelectorAll("[name=tried]").forEach(
-      (el) =>
-        (el.onchange = () => {
-          data.done = [...screen.querySelectorAll("[name=tried]:checked")].map(
-            (e) => e.value,
-          );
-          save();
-          draw();
-        }),
-    );
-    const board = screen.querySelector("#board");
-    const display = (rows) => {
-      board.replaceChildren();
-      for (const row of rows) {
-        const li = document.createElement("li");
-        li.textContent = row.name + " · " + row.score + "/10";
-        board.append(li);
-      }
-      if (!rows.length) board.textContent = "첫 기록을 공유해 보세요.";
-    };
-    fetch("/api/ranking")
-      .then((r) => r.json())
-      .then(display)
-      .catch(() => (board.textContent = "랭킹을 불러오지 못했어요."));
-    screen.querySelector("form").onsubmit = async (e) => {
-      e.preventDefault();
-      data.nickname = new FormData(e.target).get("nickname").trim();
-      data.token ||= Array.from(
-        crypto.getRandomValues(new Uint8Array(24)),
-        (n) => n.toString(16).padStart(2, "0"),
-      ).join("");
-      save();
-      try {
-        const r = await fetch("/api/ranking", {
-          method: "POST",
-          body: JSON.stringify({
-            token: data.token,
-            name: data.nickname,
-            score: data.done.length,
-          }),
-        });
-        if (!r.ok) throw Error();
-        display(await r.json());
-      } catch {
-        board.textContent = "기록 공유에 실패했어요.";
-      }
-    };
+    renderChallenges(screen, arg, data, save, esc);
   } else if (page === "history") {
     screen.innerHTML = "<h1>스캔 기록</h1>" + scanList(30);
   } else if ((page === "order" || page === "ticket") && scan) {
@@ -574,13 +497,6 @@ function drawOrder(scan, ticket) {
   });
 }
 
-function rank() {
-  return data.done.length >= 8
-    ? "골드"
-    : data.done.length >= 4
-      ? "실버"
-      : "브론즈";
-}
 function ingredientReview(dish) {
   const ingredients = dish.ingredients || "";
   const profile = data.profile;
