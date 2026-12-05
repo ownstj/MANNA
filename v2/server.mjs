@@ -21,7 +21,7 @@ for (const name of ["mascot", "medal", "people"]) {
   const asset = "challenge/" + name + ".webp";
   files.set("/" + asset, [asset, "image/webp"]);
 }
-for (const name of ["preferences", "menu-photos"]) {
+for (const name of ["preferences", "menu-photos", "journal"]) {
   files.set("/"+name+".js",[name+".js","text/javascript; charset=utf-8"]);
 }
 for (const name of ["tofu-kimchi","braised-chicken","potato-pancake"]) {

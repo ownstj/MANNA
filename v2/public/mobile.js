@@ -1,3 +1,4 @@
+import { mountNote, noteKeys, showJournal } from "./journal.js";
 import {preferences} from "./preferences.js";
 import {menuPhoto, rememberMenuPhotos} from "./menu-photos.js";
 import { renderChallenges } from "./challenge.js";
@@ -209,6 +210,7 @@ function draw() {
   const scan = data.scans.find(s => recordKey(s) === arg) || data.scans[index];
   const active =
     {
+      journal: "profile",
       article: "stories",
       report: "scan",
       record: "home",
@@ -272,6 +274,13 @@ function draw() {
       save();
       location.hash = editing ? "profile" : "home";
     }, esc);
+  } else if (page === "journal") {
+    showJournal(screen,{data,save,esc,en:data.reportLanguage==="en",titleFor:key=>{
+      if (key.startsWith("dish")) return key.slice(4);
+      const id=key.slice(5);
+      const article=localizedStory(editions.get(/^\d+$/.test(id)?Number(id):id));
+      return article?.title || data.noteDetails?.[key]?.title || storyText("카드뉴스 ","Food news ")+id;
+    }});
   } else if (page === "profile") {
     screen.innerHTML =
       '<h1>내 프로필</h1><div class="panel"><h2>내 식습관</h2><p>' +
@@ -279,6 +288,7 @@ function draw() {
       "</p>" +
       link("settings", "설정 수정") +
       "</div>" +
+      link("journal",storyText("나의 기록장","My journal")+" ("+noteKeys(data).length+")") +
       link("history", "스캔 기록 (" + data.scans.length + ")") +
       "<h2>저장한 카드뉴스</h2>" +
       (data.liked.length
@@ -311,7 +321,7 @@ function draw() {
         (card.photo ? '<figure class="issue-photo"><img src="'+esc(card.photo.url)+'" alt="'+esc(card.heading)+'" loading="lazy">'+credit(card.photo)+'</figure>' : '')+'<h2>'+esc(card.heading)+'</h2><p>'+esc(card.body)+'</p></section>').join("")+
       (article.source ? '<p class="issue-source"><a target="_blank" rel="noopener noreferrer" href="'+esc(article.source.url)+'">'+storyText('기사 원문 · 연합뉴스','Read the source · Yonhap')+' ↗</a><br><small>'+esc(article.source.title)+'</small></p>' : '')+
       '</article><div class="edition-actions"><button id="like" aria-pressed="'+liked+'">'+(liked ? storyText('저장 취소','Unsave') : storyText('카드 저장','Save story'))+'</button><button id="share">'+storyText("공유","Share")+'</button></div>'+
-      '<p id="share-link"></p><form id="memo"><label>'+storyText("내 감상","My notes")+'<textarea maxlength="500">'+esc(data.notes["story"+id])+'</textarea></label><button>'+storyText("감상 저장","Save notes")+'</button></form>';
+      '<p id="share-link"></p><form class="note-card" id="memo"></form>';
     bindStoryLanguage();
     const like = screen.querySelector("#like");
     like.onclick = () => {
@@ -325,7 +335,7 @@ function draw() {
       try { await navigator.share({title:article.title,url:location.href}); }
       catch (error) { if (error.name!=="AbortError") screen.querySelector("#share-link").textContent=location.href; }
     };
-    noteForm("story"+id,storyText("저장했어요","Saved"));
+    mountNote(screen.querySelector("#memo"),{key:"story"+id,title:article.title,data,save,esc,en:data.reportLanguage==="en"});
   } else if (page === "challenge") {
     renderChallenges(screen, arg, data, save, esc);
   } else if (page === "history") {
@@ -366,8 +376,7 @@ function draw() {
       section(t("들어가는 재료 (예상)","Typical ingredients"), tags || t("확인된 재료 정보가 없어요.","Ingredient details are unavailable."))+
       section(t("내 식습관과 비교","Your dietary preferences"),preferenceText(en)+ingredientReview({ingredients:d.ingredients || report?.ingredientsKo || (!en && report?.ingredients) || ""},en)+
         '<p>'+t("재료와 조리법은 식당마다 달라요. 알레르기나 식단 제한이 있으면 주문 전 직원에게 확인해 주세요.","Recipes vary. If you have allergies or dietary restrictions, confirm the ingredients with the restaurant before ordering.")+'</p>')+
-      '</article><form id="memo"><label>'+t("내 시식 기록","My tasting notes")+'<textarea maxlength="500">'+esc(data.notes["dish"+d.name])+
-      '</textarea></label><button>'+t("기록 저장","Save notes")+'</button></form>'+link("scan",t("다시 스캔","Scan again"))+'</div>';
+      '</article><form class="note-card" id="memo"></form>'+link("scan",t("다시 스캔","Scan again"))+'</div>';
     const redraw = () => {
       const draft = screen.querySelector("#memo textarea").value;
       draw();
@@ -401,7 +410,7 @@ function draw() {
         load.disabled = false;
       }
     };
-    noteForm("dish" + d.name,t("저장했어요","Saved"));
+    mountNote(screen.querySelector("#memo"),{key:"dish"+d.name,title:d.name,data,save,esc,en});
   } else {
     location.replace("#home");
   }
@@ -531,14 +540,6 @@ function preferenceText(en=false) {
       .map(esc)
       .join(" · ") || (en ? "No preferences saved." : "등록한 식습관이 없어요.")
   );
-}
-function noteForm(key, savedLabel="저장했어요") {
-  screen.querySelector("#memo").onsubmit = (e) => {
-    e.preventDefault();
-    data.notes[key] = e.target.querySelector("textarea").value;
-    save();
-    e.target.querySelector("button").textContent = savedLabel;
-  };
 }
 function showDish(dish) {
   currentDish = dish;
