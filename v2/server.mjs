@@ -69,6 +69,7 @@ createServer(async (request, response) => {
     return send(response, 200, {
       catalog,
       vision: Boolean(visionConfig()),
+      visionModel: visionConfig()?.model ?? null,
     });
   }
   if (path === "/api/ranking") return leaderboard(request, response, send);

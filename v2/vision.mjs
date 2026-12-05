@@ -52,6 +52,13 @@ export async function normalize(bytes) {
 }
 
 export function visionConfig() {
+  if (process.env.GEMINI_API_KEY) {
+    return {
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      model: "gemini-3.8-flash",
+      key: process.env.GEMINI_API_KEY,
+    };
+  }
   const url = process.env.MANNA_VISION_URL;
   if (url) return process.env.MANNA_VISION_MODEL ? {url, model:process.env.MANNA_VISION_MODEL, key:process.env.MANNA_VISION_KEY} : null;
   if (process.env.OPENAI_API_KEY) return {
@@ -70,7 +77,7 @@ export async function recognize(config, image, menu) {
   if (config.key) headers.Authorization = "Bearer " + config.key;
   const response = await fetch(config.url, {
     method:"POST", headers, redirect:"error", signal:AbortSignal.timeout(55000),
-    body:JSON.stringify({model:config.model, max_tokens:menu ? 5500 : 300,
+    body:JSON.stringify({model:config.model, max_tokens:menu ? 5500 : (config.model === "gemini-3.8-flash" ? 2000 : 300),
       messages:[{role:"user",content:[{type:"text",text:menu ? menuPrompt : foodPrompt},
         {type:"image_url",image_url:{url:"data:image/jpeg;base64," + image.toString("base64")}}]}]}),
   });
