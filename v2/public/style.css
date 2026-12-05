@@ -534,3 +534,33 @@ progress {
 .taste-language { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 0; }
 .taste-language select { width: auto; min-height: 44px; }
 .taste-report section { line-height: 1.65; overflow-wrap: anywhere; }
+
+#scanner { padding-top: 14px; }
+#scanner .filters {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+  background: #f5f2ef; border-radius: 15px;
+}
+#scanner .filters button {
+  border: 0; border-radius: 11px; background: transparent;
+  color: #615956; font: inherit; cursor: pointer;
+}
+#scanner .filters button[aria-pressed="true"] {
+  color: #903615; font-weight: 700; background: white;
+  box-shadow: 0 1px 4px #41251921;
+}
+#scanner .frame {
+  border: 1px solid #ecdfd2; border-radius: 18px;
+  background: radial-gradient(ellipse at center, #fffaf3, #faf2e7);
+}
+#hint { max-width: 100%; margin: 0; padding: 18px; font-size: .9rem; overflow-wrap: anywhere; }
+#hint::before {
+  content: ""; display: block; width: 50px; height: 50px; margin: 0 auto 12px;
+  background: white url("/assets/icons/scan.svg") center / 25px no-repeat;
+  box-shadow: 0 2px 9px #40271111; border-radius: 16px;
+}
+#scanner .controls label { border-radius: 13px; min-height: 50px; }
+.scan-file-note { margin: 9px 0 16px; font-size: .78rem; color: #69615d; line-height: 1.6; }
+#scanner .controls[hidden] + .scan-file-note { display: none; }
+#scan-progress { background: #fff4e9; padding: 12px; border-radius: 12px; }
+#scan-progress progress { min-width: 32px; accent-color: #ae4322; }
+#scan-clock { font-size: .8rem; }
