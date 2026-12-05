@@ -115,6 +115,36 @@ function renderMenu(menu, active = null) {
   }
 }
 
+async function scanResult(response, onStage) {
+  if (!response.headers.get("content-type")?.includes("application/x-ndjson")) {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    return data;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      buffer += decoder.decode(value, {stream: !done});
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.result) {
+          if (event.status !== 200) throw new Error(event.result.error);
+          return event.result;
+        }
+        onStage(event.stage);
+      }
+      if (done) throw new Error("연결이 끊겼어요. 다시 스캔해 주세요.");
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 for (const input of inputs) {
   input.addEventListener("change", async () => {
     const [photo] = input.files;
@@ -142,14 +172,43 @@ for (const input of inputs) {
     inputs.forEach((control) => {
       control.disabled = true;
     });
-    status.textContent = "이미지를 읽고 있어요…";
+    const panel = document.querySelector("#scan-progress");
+    const clock = document.querySelector("#scan-clock");
+    const bar = panel.querySelector("progress");
+    const start = performance.now();
+    const seconds = () => Math.floor((performance.now() - start) / 1000);
+    const historyKey = "manna.timings." + (foodMode ? "food" : "menu");
+    let samples = [];
+    try {
+      samples = JSON.parse(localStorage.getItem(historyKey) || "[]").filter(Number.isFinite).slice(-5);
+    } catch {}
+    const sorted = [...samples].sort((a,b) => a-b);
+    const estimate = sorted[Math.floor(sorted.length / 2)];
+    const tick = () => {
+      clock.textContent = seconds() + "초 경과" +
+        (samples.length >= 3 ? " · 최근 보통 " + estimate + "초" : "");
+    };
+    panel.hidden = false;
+    bar.value = 0;
+    status.textContent = "1/3 · 파일을 서버로 보내는 중";
+    tick();
+    const timer = setInterval(tick, 500);
     try {
       const response = await fetch(foodMode ? "/api/food-photo" : "/api/scan", {
         method: "POST",
+        headers: {Accept:"application/x-ndjson"},
         body: photo,
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
+      const result = await scanResult(response, stage => {
+        const convert = stage === "convert";
+        bar.value = convert ? 1 : 2;
+        status.textContent = convert ? "2/3 · 이미지를 변환하는 중" :
+          stage === "vision" ? "3/3 · AI가 이미지를 분석하는 중" : "3/3 · 메뉴 글자를 읽는 중";
+      });
+      bar.value = 3;
+      try {
+        localStorage.setItem(historyKey, JSON.stringify([...samples, Math.max(1, seconds())].slice(-5)));
+      } catch {}
       document.querySelector("#transcript").textContent = result.text;
       document.querySelector("#raw").hidden = !result.text;
       document.querySelector("#start-order").hidden = true;
@@ -165,6 +224,9 @@ for (const input of inputs) {
     } catch (error) {
       status.textContent = error.message || "Try scanning again.";
     } finally {
+      clearInterval(timer);
+      panel.hidden = true;
+      status.textContent += " · " + seconds() + "초 소요";
       document
         .querySelectorAll("#foodMode,#menuMode")
         .forEach((b) => (b.disabled = false));

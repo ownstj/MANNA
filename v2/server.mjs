@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { leaderboard } from "./scores.mjs";
 import { parseMenu, catalog } from "./menu.mjs";
 
-import { normalize, recognize, visionConfig } from "./vision.mjs";
+import { analyzeTaste, normalize, recognize, visionConfig } from "./vision.mjs";
 
 const run = promisify(execFile);
 const maxBytes = 15 * 1024 * 1024;
@@ -15,6 +15,7 @@ const files = new Map([
   ["/style.css", ["style.css", "text/css; charset=utf-8"]],
 ]);
 files.set("/mobile.js", ["mobile.js", "text/javascript; charset=utf-8"]);
+files.set("/taste.js", ["taste.js", "text/javascript; charset=utf-8"]);
 const assets = new URL(
   "../../manna-web/public/assets/",
   new URL("./public/", import.meta.url),
@@ -39,8 +40,14 @@ for (const item of [
   ]);
 }
 let activeScans = 0;
+let analyzingTaste = false;
+const tasteCache = new Map();
 
 function send(response, status, data) {
+  if (response.headersSent) {
+    response.end(JSON.stringify({status, result:data}) + "\n");
+    return;
+  }
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
@@ -72,6 +79,25 @@ createServer(async (request, response) => {
       visionModel: visionConfig()?.model ?? null,
     });
   }
+  if (request.method === "POST" && path === "/api/taste") {
+    const name = new URL(request.url, "http://localhost").searchParams.get("name")?.trim();
+    if (!name || name.length > 500) return send(response, 400, {error:"음식 이름을 확인해 주세요."});
+    if (tasteCache.has(name)) return send(response, 200, tasteCache.get(name));
+    const config = visionConfig();
+    if (!config) return send(response, 503, {error:"AI 연결 후 상세 분석을 볼 수 있어요."});
+    if (analyzingTaste) return send(response, 503, {error:"다른 리포트를 분석 중이에요. 잠시 후 다시 시도해 주세요."});
+    analyzingTaste = true;
+    try {
+      const report = await analyzeTaste(config, name);
+      if (tasteCache.size >= 250) tasteCache.delete(tasteCache.keys().next().value);
+      tasteCache.set(name, report);
+      return send(response, 200, report);
+    } catch (error) {
+      return send(response, error.status || 502, {error:error.status ? error.message : "분석 응답을 읽지 못했어요. 다시 시도해 주세요."});
+    } finally {
+      analyzingTaste = false;
+    }
+  }
   if (path === "/api/ranking") return leaderboard(request, response, send);
   if (
     request.method !== "POST" ||
@@ -100,8 +126,19 @@ createServer(async (request, response) => {
       }
       chunks.push(chunk);
     }
+    const streaming = request.headers.accept === "application/x-ndjson";
+    function progress(stage) {
+      if (!streaming) return;
+      if (!response.headersSent) response.writeHead(200, {
+        "Content-Type":"application/x-ndjson", "Cache-Control":"no-store, no-transform",
+        "X-Accel-Buffering":"no",
+      });
+      response.write(JSON.stringify({stage}) + "\n");
+    }
+    progress("convert");
     const image = await normalize(Buffer.concat(chunks));
     const config = visionConfig();
+    progress(config ? "vision" : "ocr");
     if (config) return send(response, 200, await recognize(config, image, path === "/api/scan"));
     if (path === "/api/food-photo") return send(response, 503, {error:"서버에 이미지 API 설정이 필요해요."});
     const child = run(

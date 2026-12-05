@@ -1,3 +1,4 @@
+import {referenceTaste, tasteChart} from "./taste.js";
 const screen = document.querySelector("#screen");
 const tabs = document.querySelector("#tabs");
 const scanner = document.querySelector("#scanner");
@@ -463,25 +464,51 @@ function draw() {
       );
   } else if (page === "report" && currentDish) {
     const d = currentDish;
-    screen.innerHTML =
-      "<h1>" +
-      esc(d.name) +
-      "</h1><p>" +
-      esc(d.english) +
-      '</p><div class="panel"><h2>맛 분석 리포트</h2><p>' +
-      esc(d.description || "이 메뉴는 아직 음식 설명이 등록되지 않았어요.") +
-      "</p><b>" +
-      esc(d.heat) +
-      "</b>" +
-      (d.ingredients ? "<p>대표 재료 · " + esc(d.ingredients) + "</p>" : "") +
-      "</div><h2>내 식습관과 비교</h2><p>" +
-      preferenceText() +
-      "</p>" +
-      ingredientReview(d) +
-      '<p>식당마다 재료와 조리법이 달라요. 주문 전 직원에게 확인해 주세요.</p><form id="memo"><label>내 시식 기록<textarea maxlength="500">' +
+    const reference = referenceTaste(d.name);
+    const report = reference || d.taste;
+    const ingredients = d.ingredients || report?.ingredients || "";
+    const tags = ingredients.split(/[,，]/).filter(Boolean).map(s =>
+      '<span class="taste-tag">' + esc(s.trim()) + '</span>').join("");
+    const section = (title, content) => '<section><h3>' + title + '</h3>' + content + '</section>';
+    screen.innerHTML = '<h1>' + esc(d.name) + '</h1><p>' + esc(d.english) +
+      (Number.isSafeInteger(d.price) ? " · " + won(d.price) : "") +
+      '</p><article class="taste-report"><h2>맛 분석 리포트</h2>' +
+      (report ? (tasteChart(report.scores) || '<p>맛 강도를 추정하기 어려워요.</p>') +
+        '<small>' + (reference ? '대표 조리법 기준' : 'AI가 일반적인 조리법으로 추정') +
+        ' · 100에 가까울수록 강해요.</small>' :
+        '<button id="load-taste">AI로 상세 맛 분석하기</button><p role="status" id="taste-status"></p>') +
+      section("음식 소개", esc(d.description || "등록된 설명이 없어요.")) +
+      section("내 식습관과 비교", preferenceText() + ingredientReview({...d, ingredients}) +
+        '<p>예상 재료만으로 알레르기나 식단 적합성을 판단하기 어려워요. 주문 전 직원에게 확인해 주세요.</p>') +
+      section("들어가는 재료 (예상)", tags || "확인된 재료 정보가 없어요.") +
+      (report ? section("식감 특성", esc(report.texture || "정보가 부족해요.")) +
+        section("비슷한 외국 음식", esc(report.similar || "정보가 부족해요.")) +
+        section("맛이 비슷한 한국 음식", esc(report.local || "정보가 부족해요.")) : "") +
+      '</article><form id="memo"><label>내 시식 기록<textarea maxlength="500">' +
       esc(data.notes["dish" + d.name]) +
-      "</textarea></label><button>기록 저장</button></form>" +
-      link("scan", "다시 스캔");
+      "</textarea></label><button>기록 저장</button></form>" + link("scan", "다시 스캔");
+    const load = screen.querySelector("#load-taste");
+    if (load) load.onclick = async () => {
+      const feedback = screen.querySelector("#taste-status");
+      load.disabled = true;
+      feedback.textContent = "일반적인 조리법을 기준으로 분석하고 있어요…";
+      try {
+        const res = await fetch("/api/taste?name=" + encodeURIComponent(d.name), {method:"POST"});
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error);
+        d.taste = result;
+        if (currentDish !== d) return;
+        sessionStorage.setItem("manna.report", JSON.stringify(d));
+        if (load.isConnected) {
+          const draft = screen.querySelector("#memo textarea").value;
+          draw();
+          screen.querySelector("#memo textarea").value = draft;
+        }
+      } catch (error) {
+        feedback.textContent = error.message || "분석을 다시 시도해 주세요.";
+        load.disabled = false;
+      }
+    };
     noteForm("dish" + d.name);
   } else {
     location.replace("#home");

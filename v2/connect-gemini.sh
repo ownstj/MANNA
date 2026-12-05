@@ -2,7 +2,6 @@
 # Ubuntu deployment for the existing manna-v2 systemd service.
 set -euo pipefail
 sudo apt-get install -y imagemagick poppler-utils
-sudo -v
 keyfile=/etc/manna-v2-gemini.env
 if ! sudo test -s "$keyfile"; then
   read -rsp "Google AI Studio Gemini API key: " manna_key
