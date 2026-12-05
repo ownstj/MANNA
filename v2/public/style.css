@@ -599,3 +599,8 @@ progress {
 .edition-reader section h2,.edition-reader section p { margin: 0; }
 .edition-reader section p { margin-top: 6px; line-height: 1.75; }
 .edition-actions { display: flex; gap: 8px; }
+.issue-photo { margin: 0 0 12px; }
+.issue-photo img { display: block; width: 100%; aspect-ratio: 1.5; object-fit: contain; border-radius: 12px; background: #f6f3ee; }
+.issue-photo figcaption { color: #665e57; font-size: .73rem; overflow-wrap: anywhere; }
+.issue-photo a, .issue-source a { color: #804526; }
+.issue-source { margin-top: 16px; }

@@ -100,6 +100,45 @@ function link(to, label) {
 }
 const editions = new Map(stories.map(([topic,title,category,body],id) =>
   [id,{id,topic,title,category,image:image(id),cards:[{heading:topic,body}]}]));
+const archiveEnglish = [
+  ["Lemon iced tea with espresso","A bright twist on iced coffee","Peach iced tea with espresso is called ashotchu in Korea. With lemon iced tea, citrus meets the bitterness of coffee."],
+  ["Salmon cubes","A bite-sized way to try salmon","Salmon is cut into small cubes for this dish. Ask whether it is served raw and which sauce comes with it."],
+  ["Matcha pastry","A matcha twist on Daejeon’s fried soboro","Daejeon is known for fried soboro bread with a crunchy crust and soft center. Matcha brings a gently bitter note."],
+  ["Yukhoe and spicy noodles","Beef and wide noodles in one bowl","Wide noodles and seasoned raw beef are served with sauce. Yukhoe is the Korean name for seasoned raw beef."],
+  ["Hot pot","Choose your broth and dipping sauce","Choose a broth and cook the vegetables and meat in it. Ask for a divided pot if you want both mild and spicy broth."],
+  ["Braised monkfish","Crunchy bean sprouts and spicy fish","Monkfish and bean sprouts are tossed in chili seasoning to share. Ask whether the heat level can be adjusted."]
+];
+for (const [id,[topic,title,body]] of archiveEnglish.entries()) {
+  const story=editions.get(id);
+  story.topicEn=topic; story.titleEn=title;
+  Object.assign(story.cards[0],{headingEn:topic,bodyEn:body});
+}
+const storyText = (ko,en) => data.reportLanguage==="en" ? en : ko;
+const categoryEn = {"전체":"All","음식":"Food","카페":"Cafés","저장됨":"Saved"};
+function storyLabel(category) { return storyText(category,categoryEn[category]); }
+function localizedStory(a) {
+  if (!a || data.reportLanguage!=="en" || !a.titleEn) return a;
+  return {...a,title:a.titleEn,topic:a.topicEn,cards:a.cards.map(c=>({...c,heading:c.headingEn,body:c.bodyEn}))};
+}
+function languageField() {
+  return '<label class="taste-language">'+storyText("카드뉴스 언어","Reading language")+
+    '<select id="edition-language"><option value="ko">한국어</option><option value="en">English</option></select></label>';
+}
+function bindStoryLanguage() {
+  const select=screen.querySelector("#edition-language");
+  select.value=data.reportLanguage==="en" ? "en" : "ko";
+  select.onchange=()=>{
+    const draft=screen.querySelector("#memo textarea")?.value;
+    data.reportLanguage=select.value; save(); draw();
+    if (draft!==undefined) screen.querySelector("#memo textarea").value=draft;
+    screen.querySelector("#edition-language").focus({preventScroll:true});
+  };
+}
+function credit(photo) {
+  const label=photo.author ? photo.author+" · "+photo.license : photo.license;
+  return '<figcaption>'+storyText("이해를 돕는 자료 사진","Illustrative photo")+' · <a href="'+esc(photo.source)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>'+
+    (photo.licenseUrl ? ' · <a href="'+esc(photo.licenseUrl)+'" target="_blank" rel="noopener noreferrer">'+storyText("이용 조건","License")+'</a>' : '')+'</figcaption>';
+}
 let dailyIds = [];
 let feedLoading = false;
 let feedChecked = 0;
@@ -124,13 +163,14 @@ async function refreshStories() {
       (page==="article" && !screen.querySelector("#memo"))) draw();
 }
 function cover(article) {
+  if (article.cards[0]?.photo) return '<img class="edition-cover" alt="" loading="lazy" src="'+esc(article.cards[0].photo.url)+'">';
   return article.image ? '<img class="edition-cover" src="'+article.image+'" alt="">' :
     '<div class="edition-type '+(article.category==="카페" ? 'cafe' : '')+'" aria-hidden="true"><b>'+esc(article.topic)+'</b></div>';
 }
 function storiesGrid(ids) {
-  const rows = ids.map(id=>editions.get(id)).filter(Boolean);
+  const rows = ids.map(id=>localizedStory(editions.get(id))).filter(Boolean);
   return '<div class="edition-list">'+rows.map(a=>'<a href="#article/'+encodeURIComponent(a.id)+'">'+cover(a)+
-    '<div><small>'+esc(a.category)+(a.image ? '' : ' · '+esc(a.id))+'</small><h3>'+esc(a.title)+'</h3></div></a>').join("")+'</div>';
+    '<div><small>'+esc(storyLabel(a.category))+(a.image ? '' : ' · '+esc(a.id))+'</small><h3>'+esc(a.title)+'</h3></div></a>').join("")+'</div>';
 }
 function recordKey(scan) {
   return "s" + scan.time;
@@ -248,40 +288,44 @@ function draw() {
     const filters = ["전체", "음식", "카페", "저장됨"];
     const ids = editionIds().filter(id => filter==="전체" || editions.get(id).category===filter ||
       (filter==="저장됨" && data.liked.includes(id)));
-    screen.innerHTML = '<div class="edition-heading"><h1>카드뉴스</h1><p>하루 한 편, 한국 음식과 가까워지는 시간</p></div><div class="filters edition-filters">'+
-      filters.map(v=>'<button aria-pressed="'+(filter===v)+'">'+v+'</button>').join("")+'</div>'+
-      (ids.length ? storiesGrid(ids) : '<p>저장한 카드뉴스가 없어요.</p>')+
+    screen.innerHTML = '<div class="edition-heading"><h1>'+storyText('카드뉴스','Food news')+'</h1><p>'+storyText('오늘의 음식 이슈를 사진 다섯 장으로 읽어요.','Today’s food issue in five photos.')+'</p></div>'+languageField()+'<div class="filters edition-filters">'+
+      filters.map(v=>'<button data-filter="'+v+'" aria-pressed="'+(filter===v)+'">'+storyLabel(v)+'</button>').join("")+'</div>'+
+      (ids.length ? storiesGrid(ids) : '<p>'+storyText('표시할 카드뉴스가 없어요.','No stories to show.')+'</p>')+
       (feedFailed ? '<button id="retry-feed">새 카드뉴스 다시 불러오기</button>' : '');
-    screen.querySelectorAll(".edition-filters button").forEach(b=>b.onclick=()=>{ filter=b.textContent; draw(); });
+    screen.querySelectorAll(".edition-filters button").forEach(b=>b.onclick=()=>{ filter=b.dataset.filter; draw(); });
+    bindStoryLanguage();
     const retry = screen.querySelector("#retry-feed");
     if (retry) retry.onclick=()=>{ feedChecked=0;refreshStories(); };
   } else if (page === "article") {
     const id = /^\d+$/.test(arg) ? Number(arg) : arg;
-    const article = editions.get(id);
+    const article = localizedStory(editions.get(id));
     if (!article) {
       screen.innerHTML = link("stories","‹ 카드뉴스")+'<p role="status">'+
         (!feedChecked || feedLoading ? "카드뉴스를 불러오는 중…" : feedFailed ? "카드뉴스를 불러오지 못했어요." : "이 카드뉴스를 찾을 수 없어요.")+'</p>';
       return;
     }
     const liked = data.liked.includes(id);
-    screen.innerHTML = link("stories","‹ 카드뉴스")+
-      '<article class="edition-reader"><small>'+esc(article.category)+(article.image ? '' : ' · '+esc(article.id)+' · AI 작성')+'</small><h1>'+esc(article.title)+'</h1>'+
-      cover(article)+article.cards.map(card=>'<section><h2>'+esc(card.heading)+'</h2><p>'+esc(card.body)+'</p></section>').join("")+
-      '</article><div class="edition-actions"><button id="like" aria-pressed="'+liked+'">'+(liked ? '저장 취소' : '카드 저장')+'</button><button id="share">공유</button></div>'+
-      '<p id="share-link"></p><form id="memo"><label>내 감상<textarea maxlength="500">'+esc(data.notes["story"+id])+'</textarea></label><button>감상 저장</button></form>';
+    screen.innerHTML = link("stories",storyText("‹ 카드뉴스","‹ Food news"))+languageField()+
+      '<article class="edition-reader"><small>'+esc(storyLabel(article.category))+(article.image ? '' : ' · '+esc(article.id)+' · '+storyText('AI 작성','AI-written'))+'</small><h1>'+esc(article.title)+'</h1>'+
+      (article.cards[0]?.photo ? '' : cover(article))+article.cards.map(card=>'<section>'+
+        (card.photo ? '<figure class="issue-photo"><img src="'+esc(card.photo.url)+'" alt="'+esc(card.heading)+'" loading="lazy">'+credit(card.photo)+'</figure>' : '')+'<h2>'+esc(card.heading)+'</h2><p>'+esc(card.body)+'</p></section>').join("")+
+      (article.source ? '<p class="issue-source"><a target="_blank" rel="noopener noreferrer" href="'+esc(article.source.url)+'">'+storyText('기사 원문 · 연합뉴스','Read the source · Yonhap')+' ↗</a><br><small>'+esc(article.source.title)+'</small></p>' : '')+
+      '</article><div class="edition-actions"><button id="like" aria-pressed="'+liked+'">'+(liked ? storyText('저장 취소','Unsave') : storyText('카드 저장','Save story'))+'</button><button id="share">'+storyText("공유","Share")+'</button></div>'+
+      '<p id="share-link"></p><form id="memo"><label>'+storyText("내 감상","My notes")+'<textarea maxlength="500">'+esc(data.notes["story"+id])+'</textarea></label><button>'+storyText("감상 저장","Save notes")+'</button></form>';
+    bindStoryLanguage();
     const like = screen.querySelector("#like");
     like.onclick = () => {
       const already = data.liked.includes(id);
       data.liked = already ? data.liked.filter(i=>i!==id) : [id,...data.liked];
       save();
       like.setAttribute("aria-pressed",String(!already));
-      like.textContent = already ? "카드 저장" : "저장 취소";
+      like.textContent = already ? storyText("카드 저장","Save story") : storyText("저장 취소","Unsave");
     };
     screen.querySelector("#share").onclick = async () => {
       try { await navigator.share({title:article.title,url:location.href}); }
       catch (error) { if (error.name!=="AbortError") screen.querySelector("#share-link").textContent=location.href; }
     };
-    noteForm("story"+id);
+    noteForm("story"+id,storyText("저장했어요","Saved"));
   } else if (page === "challenge") {
     renderChallenges(screen, arg, data, save, esc);
   } else if (page === "history") {
