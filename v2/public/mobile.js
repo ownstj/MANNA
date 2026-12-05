@@ -1,3 +1,5 @@
+import {preferences} from "./preferences.js";
+import {menuPhoto, rememberMenuPhotos} from "./menu-photos.js";
 import { renderChallenges } from "./challenge.js";
 import {referenceTaste, tasteChart} from "./taste.js";
 const screen = document.querySelector("#screen");
@@ -71,27 +73,6 @@ const recommendations = [
     "순한 편",
   ],
 ];
-const diets = [
-  "비건",
-  "프루테리언",
-  "락토",
-  "오보",
-  "락토 오보",
-  "페스코",
-  "폴로",
-  "플렉시테리언",
-];
-const religions = ["할랄", "소고기 제외", "돼지고기 제외", "동물성 식품 제외"];
-const allergens = [
-  "우유",
-  "계란",
-  "콩",
-  "게",
-  "새우",
-  "조개류",
-  "땅콩",
-  "아몬드",
-];
 let data = { profile: {}, scans: [], liked: [], notes: {}, done: [], rec: 0 };
 try {
   Object.assign(
@@ -116,22 +97,6 @@ function image(i) {
 }
 function link(to, label) {
   return '<a class="action" href="#' + to + '">' + esc(label) + "</a>";
-}
-function chips(values, name, selected = []) {
-  return values
-    .map(
-      (v) =>
-        '<label class="chip"><input type="checkbox" name="' +
-        name +
-        '" value="' +
-        esc(v) +
-        '" ' +
-        (selected.includes(v) ? "checked" : "") +
-        ">" +
-        esc(v) +
-        "</label>",
-    )
-    .join("");
 }
 function storiesGrid(ids) {
   return (
@@ -229,7 +194,7 @@ function draw() {
       " 어때요?</h2><p>" +
       dish.english +
       '</p><button id="more">음식 설명</button> <button id="next">다른 음식 보기</button></div></div>' +
-      link("scan", "메뉴판 촬영하기") +
+      '<a class="home-scan" href="#scan" id="home-scan"><span class="scan-icon"><img src="/assets/icons/scan.svg" alt=""></span><span><strong>메뉴판 촬영하기</strong><small>사진 한 장으로 메뉴를 읽고 주문서를 만들어요</small></span><b aria-hidden="true">›</b></a>' +
       '<div class="heading"><h2>스캔 기록</h2>' +
       link("history", "모두 보기") +
       "</div>" +
@@ -238,6 +203,7 @@ function draw() {
       link("stories", "전체 보기") +
       "</div>" +
       storiesGrid([0, 1]);
+    screen.querySelector("#home-scan").onclick = () => document.querySelector("#menuMode").click();
     screen.querySelector("#next").onclick = () => {
       data.rec = (data.rec + 1) % recommendations.length;
       save();
@@ -245,39 +211,12 @@ function draw() {
     };
     screen.querySelector("#more").onclick = () => showDish(dish);
   } else if (page === "settings") {
-    const p = data.profile;
-    screen.innerHTML =
-      '<h1>내 식습관 설정</h1><form id="prefs"><label>국가<input name="country" maxlength="60" value="' +
-      esc(p.country) +
-      '"></label><fieldset><legend>채식 유형</legend><select name="diet">' +
-      ["선택 없음", ...diets]
-        .map(
-          (v) =>
-            "<option " +
-            (p.diet === v ? "selected" : "") +
-            ">" +
-            v +
-            "</option>",
-        )
-        .join("") +
-      "</select></fieldset><fieldset><legend>종교와 식사</legend>" +
-      chips(religions, "faith", p.faith) +
-      "</fieldset><fieldset><legend>알레르기</legend>" +
-      chips(allergens, "allergy", p.allergy) +
-      '</fieldset><button class="solid">설정 저장</button></form>';
-    screen.querySelector("form").onsubmit = (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      data.profile = {
-        ready: true,
-        country: f.get("country"),
-        diet: f.get("diet"),
-        faith: f.getAll("faith"),
-        allergy: f.getAll("allergy"),
-      };
+    preferences(screen, data.profile, profile => {
+      const editing = data.profile.ready;
+      data.profile = profile;
       save();
-      location.hash = "home";
-    };
+      location.hash = editing ? "profile" : "home";
+    }, esc);
   } else if (page === "profile") {
     screen.innerHTML =
       '<h1>내 프로필</h1><div class="panel"><h2>내 식습관</h2><p>' +
@@ -360,31 +299,7 @@ function draw() {
   } else if ((page === "order" || page === "ticket") && scan) {
     drawOrder(scan, page === "ticket");
   } else if (page === "record" && scan) {
-    screen.innerHTML =
-      link("history", "‹ 스캔 기록") +
-      "<h1>메뉴판 분석 결과</h1>" +
-      link("order/" + recordKey(scan), "메뉴 골라 담기") +
-      scan.items
-        .map(
-          (d, i) =>
-            '<button class="row" data-dish="' +
-            i +
-            '"><b>' +
-            esc(d.name) +
-            "</b><small>" +
-            esc(d.english) +
-            " " +
-            (d.price == null ? "" : esc(d.price) + "원") +
-            "</small></button>",
-        )
-        .join("");
-    screen
-      .querySelectorAll("[data-dish]")
-      .forEach(
-        (b) =>
-          (b.onclick = () =>
-            showDish(scan.items[Number(b.dataset.dish)])),
-      );
+    drawOrder(scan, false);
   } else if (page === "report" && currentDish) {
     const d = currentDish;
     const reference = referenceTaste(d.name);
@@ -439,14 +354,15 @@ function draw() {
 }
 const won = value => value.toLocaleString("ko-KR") + "원";
 
-function drawOrder(scan, ticket) {
+function drawOrder(scan, ticket, group = null) {
   const key = recordKey(scan);
   const quantities = scan.quantities ||= {};
   const corrections = scan.corrections ||= {};
   const rows = scan.items.map((dish, i) => ({
     name: corrections[i]?.name ?? dish.name,
     price: corrections[i] ? corrections[i].price : dish.price,
-    english: dish.english,
+    dish,
+    category: dish.category || "메뉴",
     count: quantities[i] || 0,
     index: i,
   }));
@@ -464,23 +380,37 @@ function drawOrder(scan, ticket) {
       ).join("") + "</ul>" + footer + "<p>이 화면을 직원에게 보여주세요.</p>" : "<p>담은 메뉴가 없어요.</p>");
     return;
   }
-  screen.innerHTML = link("record/" + key, "‹ 메뉴판") + "<h1>메뉴 골라 담기</h1>" +
-    rows.map(row => {
+  const groups = [...new Set(rows.map(row => row.category))];
+  const buttons = [null,...groups].map((value,i) => '<button data-group="'+i+'" aria-pressed="'+(value===group)+'">'+esc(value || "전체")+'</button>').join("");
+  screen.innerHTML = link("history", "‹ 스캔 기록") +
+    '<section class="menu-heading"><h1>내가 찍은 메뉴판</h1><p>메뉴 '+rows.length+'개'+(scan.seconds != null ? ' · 인식 '+scan.seconds+'초' : '')+'</p></section>'+
+    '<nav class="menu-groups" aria-label="메뉴 분류">'+buttons+'</nav><div class="menu-list">'+
+    rows.filter(row => group===null || group===row.category).map(row => {
       const id = row.index;
-      return '<article class="basket-row"><div><h3>' + esc(row.name) + '</h3><small>' +
-        (row.price == null ? "가격 확인 필요" : won(row.price)) + '</small></div>' +
-        '<div class="stepper"><button data-step="-1" data-index="' + id + '" aria-label="' + esc(row.name) + ' 수량 줄이기" ' + (!row.count ? "disabled" : "") + '>−</button><output>' +
-        row.count + '</output><button data-step="1" data-index="' + id + '" aria-label="' + esc(row.name) + ' 수량 늘리기" ' + (row.count >= 99 ? "disabled" : "") + '>+</button></div>' +
-        '<details><summary>이름·가격 수정</summary><form data-edit="' + id + '"><label>메뉴 이름<input name="name" required maxlength="120" value="' + esc(row.name) +
-        '"></label><label>가격(원)<input name="price" type="number" inputmode="numeric" min="0" max="99999999" step="1" value="' + (row.price ?? "") +
-        '" placeholder="모르면 비워두세요"></label><button>저장</button></form></details></article>';
-    }).join("") + footer + (count ? link("ticket/" + key, "직원에게 주문서 보여주기") : "");
+      const src = menuPhoto(key,id,row.name);
+      return '<article class="menu-entry"><div class="dish-photo">'+(src ? '<img src="'+esc(src)+'" alt="" loading="lazy">'+(src.startsWith('/menu/') ? '<small>대표 사진</small>' : '') : '<span>사진 준비 전</span>')+
+        '</div><div class="dish-info"><h2>'+esc(row.name)+'</h2><p>'+esc(row.dish.description || row.dish.english)+'</p><strong>'+
+        (row.price==null ? "가격 확인 필요" : won(row.price))+'</strong><div class="dish-actions"><button data-dish="'+id+'">맛 리포트</button>'+
+        '<div class="stepper"><button data-step="-1" data-index="'+id+'" aria-label="'+esc(row.name)+' 수량 줄이기" '+(!row.count?"disabled":"")+'>−</button><output>'+
+        row.count+'</output><button data-step="1" data-index="'+id+'" aria-label="'+esc(row.name)+' 수량 늘리기" '+(row.count>=99?"disabled":"")+'>+</button></div></div></div>'+
+        '<details><summary>이름·가격 수정</summary><form data-edit="'+id+'"><label>메뉴 이름<input name="name" maxlength="120" required value="'+esc(row.name)+
+        '"></label><label>가격(원)<input name="price" type="number" min="0" max="99999999" step="1" value="'+(row.price??"")+'" placeholder="가격 미확인"></label><button>저장</button></form></details></article>';
+    }).join("")+'</div>'+(scan.text ? '<details><summary>인식된 원문</summary><pre>'+esc(scan.text)+'</pre></details>' : '')+
+    '<div class="order-dock">'+footer+(count ? link("ticket/"+key,"주문서 보기") : '<button disabled>메뉴를 담아주세요</button>')+'</div>';
+  screen.querySelectorAll("[data-group]").forEach(b => b.onclick = () => {
+    drawOrder(scan,false,[null,...groups][Number(b.dataset.group)]);
+    screen.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  });
+  screen.querySelectorAll("[data-dish]").forEach(b => b.onclick = () => {
+    const row = rows[Number(b.dataset.dish)];
+    showDish({...row.dish, name:row.name, price:row.price});
+  });
   screen.querySelectorAll("[data-step]").forEach(button => {
     button.onclick = () => {
       const i = Number(button.dataset.index);
       quantities[i] = Math.max(0, Math.min(99, (quantities[i] || 0) + Number(button.dataset.step)));
       save();
-      drawOrder(scan, false);
+      drawOrder(scan, false, group);
       screen.querySelector('[data-index="' + i + '"][data-step="' + button.dataset.step + '"]:enabled')?.focus({preventScroll:true});
     };
   });
@@ -492,7 +422,7 @@ function drawOrder(scan, ticket) {
       if (!name) { form.elements.name.focus(); return; }
       corrections[form.dataset.edit] = {name, price:fields.get("price") === "" ? null : Number(fields.get("price"))};
       save();
-      drawOrder(scan, false);
+      drawOrder(scan, false, group);
     };
   });
 }
@@ -512,6 +442,14 @@ function ingredientReview(dish) {
     !["선택 없음", "플렉시테리언", "폴로"].includes(profile.diet)
   )
     exclusions.push("소고기", "돼지고기", "닭고기");
+  if (profile.diet === "폴로") exclusions.push("소고기","돼지고기");
+  if (profile.faith?.includes("동물성 식품 제외") ||
+      ["비건","프루테리언","락토","오보","락토 오보"].includes(profile.diet))
+    exclusions.push("소고기","돼지고기","닭고기","생선","멸치","새우","조개","오징어");
+  if (profile.faith?.includes("동물성 식품 제외") || ["비건","프루테리언","오보"].includes(profile.diet)) exclusions.push("우유","치즈","버터");
+  if (profile.faith?.includes("동물성 식품 제외") || ["비건","프루테리언","락토"].includes(profile.diet)) exclusions.push("계란","달걀");
+  if (exclusions.includes("계란")) exclusions.push("달걀");
+  if (exclusions.includes("조개류")) exclusions.push("조개","굴","홍합");
   const found = [
     ...new Set(exclusions.filter((term) => ingredients.includes(term))),
   ];
@@ -553,13 +491,15 @@ try {
 } catch {}
 window.addEventListener("manna-report", (e) => showDish(e.detail));
 window.addEventListener("manna-scan", (e) => {
-  const scan = {time: Math.max(Date.now(), (data.scans[0]?.time || 0) + 1), items: e.detail};
+  const scan = {time: Math.max(Date.now(), (data.scans[0]?.time || 0) + 1), items: e.detail.items, seconds:e.detail.seconds, text:(e.detail.text || "").slice(0,12000)};
+  rememberMenuPhotos(recordKey(scan),e.detail.photos);
   data.scans.unshift(scan);
   const orderLink = document.querySelector("#start-order");
   orderLink.href = "#order/" + recordKey(scan);
   orderLink.hidden = false;
   data.scans = data.scans.slice(0, 30);
   save();
+  if (!e.detail.foodMode && location.hash === "#scan") location.hash = "record/" + recordKey(scan);
 });
 window.addEventListener("hashchange", () => {
   draw();

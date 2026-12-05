@@ -1,3 +1,4 @@
+import {cropMenuPhotos} from "./menu-photos.js";
 const preview = document.querySelector("#preview");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
@@ -213,10 +214,12 @@ for (const input of inputs) {
       document.querySelector("#raw").hidden = !result.text;
       document.querySelector("#start-order").hidden = true;
       renderMenu(result.items);
-      if (result.items.length)
+      if (result.items.length) {
+        const photos = foodMode ? {} : await cropMenuPhotos(photo,result.items);
         window.dispatchEvent(
-          new CustomEvent("manna-scan", { detail: result.items }),
+          new CustomEvent("manna-scan", {detail:{items:result.items, text:result.text, seconds:seconds(), photos, foodMode}}),
         );
+      }
       results.hidden = !result.text && result.items.length === 0;
       status.textContent = result.items.length
         ? `${result.engine === "vision" ? "이미지 API" : "문자 인식"}로 ${result.items.length}개 항목을 찾았어요. 이름과 가격을 확인해 주세요.`
