@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { leaderboard } from "./scores.mjs";
 import { parseMenu, catalog } from "./menu.mjs";
 
-import { analyzeTaste, normalize, recognize, visionConfig } from "./vision.mjs";
+import { analyzeTaste, normalize, recognize, textConfig, visionConfig } from "./vision.mjs";
 
 const run = promisify(execFile);
 const maxBytes = 15 * 1024 * 1024;
@@ -92,6 +92,7 @@ createServer(async (request, response) => {
     return send(response, 200, {
       catalog,
       vision: Boolean(visionConfig()),
+      textModel: textConfig()?.model ?? null,
       visionModel: visionConfig()?.model ?? null,
     });
   }
@@ -102,7 +103,7 @@ createServer(async (request, response) => {
     if (!["ko","en"].includes(lang)) return send(response,400,{error:"Unsupported language"});
     const cacheKey = lang + ":" + name;
     if (tasteCache.has(cacheKey)) return send(response, 200, tasteCache.get(cacheKey));
-    const config = visionConfig();
+    const config = textConfig();
     if (!config) return send(response, 503, {error:"AI 연결 후 상세 분석을 볼 수 있어요."});
     if (analyzingTaste) return send(response, 503, {error:"다른 리포트를 분석 중이에요. 잠시 후 다시 시도해 주세요."});
     analyzingTaste = true;

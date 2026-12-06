@@ -15,5 +15,5 @@ printf '[Service]\nEnvironmentFile=%s\n' "$keyfile" | sudo tee /etc/systemd/syst
 sudo systemctl daemon-reload
 sudo systemctl restart manna-v2
 curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3100/api/foods |
-  python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("visionModel") == "gemini-3.8-flash" else 1)'
+  python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("textModel") == "gemini-3.8-flash" else 1)'
 echo "서버가 Gemini 3.8 Flash 설정을 읽었어요. 메뉴판 한 장으로 인식을 확인해 주세요."

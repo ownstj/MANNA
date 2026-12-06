@@ -52,6 +52,14 @@ export async function normalize(bytes) {
 }
 
 export function visionConfig() {
+  if (!process.env.GROQ_API_KEY) return textConfig();
+  return {
+    url:"https://api.groq.com/openai/v1/chat/completions",
+    model:"qwen/qwen3.8-27b", key:process.env.GROQ_API_KEY, provider:"groq",
+  };
+}
+
+export function textConfig() {
   if (process.env.GEMINI_API_KEY) {
     return {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -77,7 +85,9 @@ export async function recognize(config, image, menu) {
   if (config.key) headers.Authorization = "Bearer " + config.key;
   const response = await fetch(config.url, {
     method:"POST", headers, redirect:"error", signal:AbortSignal.timeout(55000),
-    body:JSON.stringify({model:config.model, max_tokens:menu ? 5500 : (config.model === "gemini-3.8-flash" ? 2000 : 300),
+    body:JSON.stringify({model:config.model, ...(config.provider === "groq"
+        ? {max_completion_tokens:menu ? 3600 : 900,response_format:{type:"json_object"}}
+        : {max_tokens:menu ? 5500 : (config.model === "gemini-3.8-flash" ? 2000 : 300)}),
       messages:[{role:"user",content:[{type:"text",text:menu ? menuPrompt : foodPrompt},
         {type:"image_url",image_url:{url:"data:image/jpeg;base64," + image.toString("base64")}}]}]}),
   });

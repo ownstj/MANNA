@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile, link, unlink, rename } from "node:
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { visionConfig } from "./vision.mjs";
+import { textConfig } from "./vision.mjs";
 
 const directory = join(process.env.MANNA_DATA_DIR || join(homedir(), ".local/share/manna"), "stories");
 
@@ -38,7 +38,7 @@ async function askEditor(config, messages) {
 }
 
 async function translateArchive() {
-  const config=visionConfig();
+  const config=textConfig();
   if (!config) return;
   const old=(await publishedStories()).find(s=>!s.titleEn);
   if (!old) return;
@@ -61,7 +61,7 @@ export async function publishDueStory(now = new Date()) {
   const path = join(directory,date+".json");
   try { await readFile(path); return; }
   catch (error) { if (error.code !== "ENOENT") throw error; }
-  const config = visionConfig();
+  const config = textConfig();
   if (!config) return;
   const recent = (await publishedStories()).slice(0,14).map(s => s.title);
   const sources = await todaysNews(date);
