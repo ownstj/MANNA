@@ -367,8 +367,9 @@ function draw() {
     const t = (ko,eng) => en ? eng : ko;
     const reference = referenceTaste(d.name,lang);
     const legacy = savedTaste(d.taste);
-    const report = reference || d.reports?.[lang] || (!en ? legacy : null);
-    const scores = reference?.scores || d.reportScores || legacy?.scores || report?.scores;
+    const generated = d.reports?.[lang];
+    const report = generated || reference || (!en ? legacy : null);
+    const scores = report?.scores || reference?.scores || d.reportScores || legacy?.scores;
     const ingredients = en ? report?.ingredients : d.ingredients || report?.ingredients;
     const tags = (ingredients || "").split(/[,，]/).filter(Boolean).map(s =>
       '<span class="taste-tag">' + esc(s.trim()) + '</span>').join("");
@@ -383,7 +384,7 @@ function draw() {
       '<select><option value="ko">한국어</option><option value="en">English</option></select></label>'+
       '<article class="taste-report"><h2>'+t("맛 분석 리포트","Taste report")+'</h2>'+chart+
       (chart ? '<small>'+t("일반적인 조리법 기준","Typical preparation")+' · '+units+'</small>' : '')+
-      (!guide ? '<button id="load-taste">'+t("AI로 상세 맛 분석하기","Get detailed tasting notes")+'</button><p role="status" id="taste-status"></p>' : '')+
+      (!generated ? '<button id="load-taste">'+t("AI로 상세 맛 분석하기","Get detailed tasting notes")+'</button><p role="status" id="taste-status"></p>' : '')+
       section(t("음식 소개","About this dish"),esc(report?.intro || (en && d.description && !/[가-힣]/.test(d.description) ? d.description : !en && /[가-힣]/.test(d.description) ? d.description : intro)))+
       (guide ? section(t("첫입부터 끝맛까지","From first bite to finish"),esc(guide)) : '')+
       (report ? section(t("식감 특성","Texture"),esc(report.texture || t("정보가 부족해요.","No texture notes available.")))+

@@ -19,4 +19,4 @@ printf '[Service]\nEnvironmentFile=/etc/manna-v2-groq.env\n' | sudo tee /etc/sys
 sudo systemctl daemon-reload
 sudo systemctl restart manna-v2
 curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3100/api/foods |
-  python3 -c 'import json,sys; d=json.load(sys.stdin); print("이미지 모델:",d.get("visionModel"),"텍스트 모델:",d.get("textModel")); sys.exit(d.get("visionModel")!="qwen/qwen3.8-27b")'
+  python3 -c 'import json,sys; d=json.load(sys.stdin); print("이미지 모델:",d.get("visionModel"),"맛 분석 모델:",d.get("tasteModel"),"카드뉴스 모델:",d.get("textModel")); sys.exit(any(d.get(k)!="qwen/qwen3.8-27b" for k in ("visionModel","tasteModel")))'
