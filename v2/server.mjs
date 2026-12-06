@@ -159,7 +159,20 @@ createServer(async (request, response) => {
     const image = await normalize(Buffer.concat(chunks));
     const config = visionConfig();
     progress(config ? "vision" : "ocr");
-    if (config) return send(response, 200, await recognize(config, image, path === "/api/scan"));
+    async function finish(result) {
+      if (path === "/api/scan" && result.items.length && request.headers["x-menu-preview"] === "1") {
+        const child = run("convert",["jpeg:-","-thumbnail","1200x1200>","-strip","-quality","77","jpeg:-"],
+          {encoding:"buffer",timeout:8000,maxBuffer:1024*1024});
+        child.child.stdin.on("error",()=>{});
+        child.child.stdin.end(image);
+        try {
+          const {stdout}=await child;
+          result.preview="data:image/jpeg;base64,"+stdout.toString("base64");
+        } catch { /* Recognition still succeeds if thumbnailing fails. */ }
+      }
+      return send(response,200,result);
+    }
+    if (config) return await finish(await recognize(config, image, path === "/api/scan"));
     if (path === "/api/food-photo") return send(response, 503, {error:"서버에 이미지 API 설정이 필요해요."});
     const child = run(
       "tesseract",
@@ -181,7 +194,7 @@ createServer(async (request, response) => {
     child.child.stdin.on("error", () => {});
     child.child.stdin.end(image);
     const { stdout } = await child;
-    return send(response, 200, {...parseMenu(stdout), engine:"ocr"});
+    return await finish({...parseMenu(stdout), engine:"ocr"});
   } catch (error) {
     if (error.status) return send(response, error.status, {error:error.message});
     console.error("Menu scan failed", error.code ?? error.name);

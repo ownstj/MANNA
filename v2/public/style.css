@@ -623,3 +623,28 @@ progress {
 .journal-entry { background: white; overflow-wrap: anywhere; }
 .journal-entry p { white-space: pre-wrap; margin: 6px 0; }
 .journal-entry h2 { margin: 4px 0; }
+
+.dish-photo img { object-fit: contain; }
+#screen .dish-photo .crop-open { position:absolute; right:2px; top:2px; margin:0; padding:4px 7px; background:#fffaf3ed; border-radius:8px; color:#71371d; font-size:.72rem; }
+.crop-editor { width:min(95vw,440px); max-height:90dvh; overflow:auto; padding:18px; border:0; border-radius:16px; color:inherit; }
+.crop-editor::backdrop { background:#201b17aa; }
+.crop-editor h2 { margin:0; }
+.crop-page { position:relative; margin:auto; width:fit-content; max-width:100%; }
+.crop-page img { display:block; max-width:100%; max-height:48dvh; cursor:crosshair; }
+.crop-page i { position:absolute; border:2px solid #ff6e24; background:#ff7c2122; pointer-events:none; }
+.crop-sliders { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; margin:12px 0; }
+.crop-sliders input { width:100%; }
+.crop-editor button { min-height:44px; padding:6px 14px; border-radius:10px; border:1px solid #dbcabc; }
+.crop-save { background:#9a401e;color:white; }
+.profile-summary,.staff-ticket { padding:16px; border:1px solid #ecdfd0; border-radius:16px; background:#fff7eb; margin:14px 0; }
+.profile-summary h1,.staff-ticket h1 { margin:4px 0; }
+.profile-setting,.ticket-lines li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 4px; border-bottom:1px solid #ede5dd; }
+.profile-setting { color:inherit;text-decoration:none; }
+.profile-setting span { text-align:right; color:#73503d; }
+.personal-form { display:grid; gap:16px; margin:18px 0; }
+.personal-form label { display:block; }
+.personal-form input:not([type=checkbox]),.personal-form select,.personal-form textarea { width:100%; margin-top:5px; padding:10px; }
+.ticket-lines small { display:block; color:#675f5a; }
+.ticket-lines li > div:last-child { text-align:right; }
+.staff-ticket { background:white; font-size:1.2rem; }
+.staff-ticket p { white-space:pre-wrap; overflow-wrap:anywhere; }

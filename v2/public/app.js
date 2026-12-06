@@ -224,7 +224,7 @@ for (const input of inputs) {
     try {
       const response = await fetch(foodMode ? "/api/food-photo" : "/api/scan", {
         method: "POST",
-        headers: {Accept:"application/x-ndjson"},
+        headers: {Accept:"application/x-ndjson","X-Menu-Preview":foodMode ? "0" : "1"},
         body: photo,
       });
       const result = await scanResult(response, stage => {
@@ -242,9 +242,9 @@ for (const input of inputs) {
       document.querySelector("#start-order").hidden = true;
       renderMenu(result.items);
       if (result.items.length) {
-        const photos = foodMode ? {} : await cropMenuPhotos(photo,result.items);
+        const photos = foodMode ? {} : await cropMenuPhotos(result.preview || photo,result.items);
         window.dispatchEvent(
-          new CustomEvent("manna-scan", {detail:{items:result.items, text:result.text, seconds:seconds(), photos, foodMode}}),
+          new CustomEvent("manna-scan", {detail:{items:result.items, text:result.text, seconds:seconds(), photos, preview:result.preview, foodMode}}),
         );
       }
       results.hidden = !result.text && result.items.length === 0;
